@@ -13,32 +13,6 @@ export type CodigoSanitizado =
   | CodigoSanitizadoValido
   | CodigoSanitizadoInvalido;
 
-// expande un upc-e de 6 digitos a upc-a de 12 digitos
-// luego se puede anteponer 0 para consultar open food facts como ean-13
-function expandirUPCE(digitos: string): string {
-  const d1 = digitos[0]!;
-  const d2 = digitos[1]!;
-  const d3 = digitos[2]!;
-  const d4 = digitos[3]!;
-  const d5 = digitos[4]!;
-
-  const mid = `${d2}${d3}${d4}`;
-  const lastDigit = Number(d5);
-
-  switch (lastDigit) {
-    case 0:
-    case 1:
-    case 2:
-      return `${d1}${d2}${d3}${lastDigit}0000${d4}`;
-    case 3:
-      return `${d1}${d2}${d3}00000${d4}`;
-    case 4:
-      return `${d1}${d2}00000${d3}${d4}`;
-    default:
-      return `${d1}${lastDigit}0000${mid}`;
-  }
-}
-
 // Adapta el valor leído o ingresado antes de consultar la API.
 export function sanitizarCodigoBarras(raw: string): CodigoSanitizado {
   const trimmed = raw.trim();
@@ -66,9 +40,14 @@ export function sanitizarCodigoBarras(raw: string): CodigoSanitizado {
     return { valido: true, codigo: `0${digitos}` };
   }
 
+  // Un UPC-E de seis cifras no alcanza: falta el sistema de numeración y el
+  // verificador, y adivinarlos lleva a consultar un código que no existe.
   if (digitos.length === 6) {
-    const upcA = expandirUPCE(digitos);
-    return { valido: true, codigo: `0${upcA}` };
+    return {
+      valido: false,
+      codigo: raw,
+      error: "Ese código está incompleto. Escribí el número completo del envase.",
+    };
   }
 
   // code128 existe en algunos productos, pero no debe permitir caracteres raros
