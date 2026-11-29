@@ -246,6 +246,8 @@ function prepararApp() {
   const rutas = [];
   const parametros = {};
   const consultasDeFicha = [];
+  // Cada confirmación que la app le pide al sistema queda guardada para poder responderla.
+  const alertas = [];
 
   const errores = cargar("utils/errores.ts");
   const servicio = cargar("services/favoritos.ts", {
@@ -280,6 +282,9 @@ function prepararApp() {
     Text: "Texto", View: "Vista", Image: "Imagen", ScrollView: "Scroll",
     TextInput: "Campo", Platform: { OS: "android" },
     StyleSheet: { create: (estilos) => estilos },
+    Alert: {
+      alert: (titulo, mensaje, botones) => alertas.push({ titulo, mensaje, botones }),
+    },
   };
 
   const jsx = require("react/jsx-runtime");
@@ -312,9 +317,11 @@ function prepararApp() {
     "expo-router": expoRouter,
     "@expo/vector-icons/FontAwesome": "Icono",
     "@/components/ListadoProductos": listado,
+    "@/components/TarjetaProducto": { __esModule: true, default: "TarjetaProducto" },
     "@/hooks/useSesion": { useSesion },
     "@/hooks/useFavoritos": { useFavoritos },
     "@/services/auth": auth.modulo,
+    "@/services/favoritos": servicio,
     "@/app/acceso": moduloAcceso,
   }).default;
 
@@ -356,6 +363,7 @@ function prepararApp() {
     firestore,
     rutas,
     parametros,
+    alertas,
     servicio,
     sembrar: (ruta, datos) => firestore.sembrar(ruta, datos),
     ids: (lista) => Array.from(lista, (favorito) => favorito.id),
@@ -546,6 +554,80 @@ test("con sesión, la pestaña muestra los favoritos con las tarjetas de la app"
 
   assert.equal(app.auth.estado.cerrado, true);
   assert.ok(app.dibujarPestana().textos.some((texto) => texto.includes("cuenta")));
+});
+
+test("con sesión, la pestaña deja quitar un favorito pidiendo confirmación", async () => {
+  const app = prepararApp();
+  app.sembrar(`users/uid1/favoritos/${CODIGO}`, { nombre: "Agua mineral", marca: "Villa", nutriScore: "a" });
+  app.sembrar(`users/uid1/favoritos/${OTRO_CODIGO}`, { nombre: "Yerba mate", marca: "Playadito", nutriScore: "c" });
+
+  app.dibujarPestana();
+  app.auth.avisar(USUARIO);
+  const vista = app.dibujarPestana();
+
+  const editar = vista.botones.find((boton) => boton.props.accessibilityLabel === "editar");
+  assert.ok(editar, "la barra ofrece editar cuando hay favoritos");
+  assert.equal(vista.textos.includes("listo"), false);
+  assert.deepEqual(app.alertas, []);
+
+  editar.props.onPress();
+  const enEdicion = app.dibujarPestana();
+  assert.ok(enEdicion.textos.includes("listo"));
+  assert.equal(
+    enEdicion.botones.some((boton) => boton.props.accessibilityLabel === "editar"),
+    false
+  );
+
+  const lista = enEdicion.listas[0];
+  assert.deepEqual(Array.from(lista.props.data, (favorito) => favorito.id), [CODIGO, OTRO_CODIGO]);
+
+  const fila = lista.props.renderItem({ item: lista.props.data[0] });
+  const quitar = elementos(fila).find(
+    (parte) => parte.type === "Boton" && /^Quitar /.test(String(parte.props.accessibilityLabel))
+  );
+  assert.ok(quitar, "cada tarjeta ofrece quitarla");
+
+  quitar.props.onPress();
+  assert.equal(app.alertas.length, 1, "antes de borrar pide confirmación");
+  assert.equal(app.firestore.escrituras.length, 0);
+
+  const confirmacion = app.alertas[0];
+  assert.ok(confirmacion.botones.some((boton) => boton.style === "cancel"));
+  const confirmar = confirmacion.botones.find((boton) => boton.style === "destructive");
+  assert.ok(confirmar, "la confirmación ofrece borrar");
+
+  confirmar.onPress();
+  await esperarRespuesta();
+
+  assert.equal(app.firestore.escrituras.at(-1).tipo, "baja");
+  assert.equal(app.firestore.escrituras.at(-1).ruta, `users/uid1/favoritos/${CODIGO}`);
+
+  const despues = app.dibujarPestana();
+  assert.deepEqual(
+    Array.from(despues.listas[0].props.data, (favorito) => favorito.id),
+    [OTRO_CODIGO]
+  );
+});
+
+test("la pestaña no ofrece editar sin sesión ni sin favoritos", async () => {
+  const sinSesion = prepararApp();
+  sinSesion.dibujarPestana();
+  sinSesion.auth.avisar(null);
+  const vista = sinSesion.dibujarPestana();
+  assert.equal(
+    vista.botones.some((boton) => boton.props.accessibilityLabel === "editar"),
+    false
+  );
+
+  const sinFavoritos = prepararApp();
+  sinFavoritos.dibujarPestana();
+  sinFavoritos.auth.avisar(USUARIO);
+  const vacia = sinFavoritos.dibujarPestana();
+  assert.equal(
+    vacia.botones.some((boton) => boton.props.accessibilityLabel === "editar"),
+    false
+  );
+  assert.deepEqual(sinFavoritos.alertas, []);
 });
 
 test("el acceso avisa mientras espera y muestra el error del servicio", async () => {

@@ -1,23 +1,56 @@
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { useRouter } from "expo-router";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { rutaDeAcceso } from "@/app/acceso";
 import ListadoProductos from "@/components/ListadoProductos";
+import TarjetaProducto from "@/components/TarjetaProducto";
 import { useFavoritos } from "@/hooks/useFavoritos";
 import { useSesion } from "@/hooks/useSesion";
 import { cerrarSesion } from "@/services/auth";
+import type { ProductoFavorito } from "@/services/favoritos";
+import { eliminarFavorito } from "@/services/favoritos";
 
 export default function PantallaFavoritos() {
   const navegacion = useRouter();
   const { usuario, cargando: cargandoSesion } = useSesion();
   const { items, cargando, error } = useFavoritos(usuario ? usuario.uid : null);
+  const [editando, setEditando] = useState(false);
+
+  // Para editar hacen falta favoritos a la vista; si no quedan, vuelve la lista común.
+  const enEdicion = editando && !cargando && items.length > 0;
 
   function salir() {
     cerrarSesion().catch(() => {
       // Si falla, la sesión sigue abierta y la pantalla no cambia.
     });
+  }
+
+  function confirmarQuitar(favorito: ProductoFavorito) {
+    if (!usuario) return;
+
+    Alert.alert("quitar favorito", `sacar "${favorito.nombre}" de favoritos?`, [
+      { text: "cancelar", style: "cancel" },
+      {
+        text: "quitar",
+        style: "destructive",
+        onPress: () => {
+          eliminarFavorito(usuario.uid, favorito.id).catch(() => {
+            // Si falla, el favorito sigue en la lista.
+          });
+        },
+      },
+    ]);
   }
 
   return (
@@ -26,6 +59,16 @@ export default function PantallaFavoritos() {
         <View style={styles.barraSeccion}>
           <Text style={styles.barraSeccionText}>Favoritos</Text>
           {usuario && <Text style={styles.conteoFavs}>{items.length} items</Text>}
+          {usuario && items.length > 0 && (
+            <Pressable
+              style={styles.botonEditar}
+              onPress={() => setEditando((valor) => !valor)}
+              accessibilityRole="button"
+              accessibilityLabel={enEdicion ? "listo" : "editar"}
+            >
+              <Text style={styles.textoEditar}>{enEdicion ? "listo" : "editar"}</Text>
+            </Pressable>
+          )}
         </View>
 
         {cargandoSesion ? (
@@ -34,15 +77,39 @@ export default function PantallaFavoritos() {
             <Text style={styles.cargandoTexto}>cargando tu cuenta...</Text>
           </View>
         ) : usuario ? (
-          <ListadoProductos
-            items={items}
-            cargando={cargando}
-            cargandoMas={false}
-            error={error}
-            errorMas={null}
-            cargarMas={() => {}}
-            hayMas={false}
-          />
+          enEdicion ? (
+            <FlatList
+              data={items}
+              keyExtractor={(favorito) => favorito.id}
+              contentContainerStyle={styles.listaFavoritos}
+              renderItem={({ item }) => (
+                <View style={styles.filaProducto}>
+                  <View style={styles.tarjetaWrapper}>
+                    <TarjetaProducto producto={item} />
+                  </View>
+                  <Pressable
+                    style={styles.botonQuitar}
+                    onPress={() => confirmarQuitar(item)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Quitar ${item.nombre}`}
+                    hitSlop={8}
+                  >
+                    <Text style={styles.textoQuitar}>✕</Text>
+                  </Pressable>
+                </View>
+              )}
+            />
+          ) : (
+            <ListadoProductos
+              items={items}
+              cargando={cargando}
+              cargandoMas={false}
+              error={error}
+              errorMas={null}
+              cargarMas={() => {}}
+              hayMas={false}
+            />
+          )
         ) : (
           <View style={styles.bloqueAcceso}>
             <FontAwesome name="heart-o" size={40} color="#2a7f9e" />
@@ -124,6 +191,42 @@ const styles = StyleSheet.create({
     color: "rgba(255,255,255,0.7)",
     marginRight: 12,
     fontWeight: "600",
+  },
+  botonEditar: {
+    paddingVertical: 4,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    backgroundColor: "rgba(255,255,255,0.2)",
+  },
+  textoEditar: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#fff",
+  },
+  listaFavoritos: {
+    paddingHorizontal: 16,
+    paddingBottom: 24,
+  },
+  filaProducto: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  tarjetaWrapper: {
+    flex: 1,
+  },
+  botonQuitar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "#d32f2f",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  textoQuitar: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: "#fff",
   },
   centrado: {
     flex: 1,

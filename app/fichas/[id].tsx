@@ -11,9 +11,10 @@ import {
   COLORES_NOVA,
   COLORES_ECO_SCORE,
 } from "@/constants/scores";
-import { rutaDeAcceso } from "@/app/acceso";
+import type { ProductoFavorito } from "@/services/favoritos";
 import { useFavoritos } from "@/hooks/useFavoritos";
 import { useSesion } from "@/hooks/useSesion";
+import { rutaDeAcceso } from "@/app/acceso";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -41,17 +42,17 @@ const SIN_INFORMACION = "sin información";
 
 export default function PantallaFicha() {
   const { id } = useLocalSearchParams<FichaParams>();
+  const navegacion = useRouter();
+  const { usuario } = useSesion();
+  const { esFavorito, alternar } = useFavoritos(usuario ? usuario.uid : null);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [producto, setProducto] = useState<ProductoAPIDetalle | null>(null);
   const insets = useSafeAreaInsets();
-  const navegacion = useRouter();
-  const { usuario } = useSesion();
-  const { esFavorito, alternar } = useFavoritos(usuario ? usuario.uid : null);
 
-  // El corazón se lee de la misma lista que la pestaña de favoritos.
-  const favActivo = Boolean(id) && esFavorito(id);
+  // El corazón sale de la lista de la cuenta: cuando cambia allá, cambia acá.
+  const favActivo = id ? esFavorito(id) : false;
 
   useEffect(() => {
     if (!id) return;
@@ -93,13 +94,14 @@ export default function PantallaFicha() {
       return;
     }
 
-    alternar({
+    const fav: ProductoFavorito = {
       id: producto.codigoBarras,
       nombre: producto.nombre,
       marca: producto.marcas,
       nutriScore: producto.nutriScore,
       imagenUrl: producto.imagenUrl || undefined,
-    });
+    };
+    alternar(fav);
   }
 
   if (loading) {
@@ -206,7 +208,7 @@ export default function PantallaFicha() {
 
       <InfoSeccion titulo="Informacion nutricional">
         {armarFilasNutricionales(producto.nutrientes).map((f) => (
-          <NutrienteFila key={f.label} label={f.label} valor={f.valor} unidad={f.unidad} />
+          <NutrienteFila key={`${f.label}-${f.unidad}`} label={f.label} valor={f.valor} unidad={f.unidad} subfila={f.subfila} />
         ))}
       </InfoSeccion>
     </ScrollView>
@@ -214,26 +216,35 @@ export default function PantallaFicha() {
   );
 }
 
-// Mantiene las cuatro filas principales aunque falten datos.
+// arma las filas de la tabla nutricional solo con los datos disponibles
+// antes mostraba todos y quedaba lleno de "sin informacion", se veia feo
+// si el valor es null no entra, si es 0 si porque es un valor real
+// si la api no trajo el valor, la fila no se muestra
 function armarFilasNutricionales(n: NutrientesAPI) {
-  type Fila = { label: string; valor: number | null; unidad: string };
+  type Fila = { label: string; valor: number | null; unidad: string; subfila?: boolean };
 
-  const base: Fila[] = [
+  const todas: Fila[] = [
     { label: "Energia", valor: n.energiaKcal, unidad: "kcal" },
     { label: "Grasas", valor: n.grasa, unidad: "g" },
+    { label: "saturadas", valor: n.grasaSaturada, unidad: "g", subfila: true },
+    { label: "monoinsaturadas", valor: n.grasaMonoinsaturada, unidad: "g", subfila: true },
+    { label: "poliinsaturadas", valor: n.grasaPoliinsaturada, unidad: "g", subfila: true },
+    { label: "trans", valor: n.grasaTrans, unidad: "g", subfila: true },
+    { label: "Colesterol", valor: n.colesterol, unidad: "mg" },
+    { label: "Hidratos de carbono", valor: n.carbohidratos, unidad: "g" },
+    { label: "azucares", valor: n.azucares, unidad: "g", subfila: true },
+    { label: "Fibra", valor: n.fibra, unidad: "g" },
     { label: "Proteinas", valor: n.proteina, unidad: "g" },
-    { label: "Carbohidratos", valor: n.carbohidratos, unidad: "g" },
+    { label: "Sal", valor: n.sal, unidad: "g" },
+    { label: "Sodio", valor: n.sodio, unidad: "g" },
+    { label: "Vitamina A", valor: n.vitaminaA, unidad: "µg" },
+    { label: "Vitamina C", valor: n.vitaminaC, unidad: "mg" },
+    { label: "Calcio", valor: n.calcio, unidad: "mg" },
+    { label: "Hierro", valor: n.hierro, unidad: "mg" },
   ];
 
-  // Las filas adicionales se muestran solo cuando tienen un valor.
-  const extra: Fila[] = [
-    { label: "Grasas saturadas", valor: n.grasaSaturada, unidad: "g" },
-    { label: "Azucares", valor: n.azucares, unidad: "g" },
-    { label: "Fibra", valor: n.fibra, unidad: "g" },
-    { label: "Sal", valor: n.sal, unidad: "g" },
-  ].filter((fila) => fila.valor !== null);
-
-  return [...base, ...extra];
+  // solo devolvemos las filas donde la api trajo datos
+  return todas.filter((f) => f.valor !== null);
 }
 
 function ScoreBox({
@@ -286,11 +297,7 @@ function IngredientesLista({ texto }: { texto: string }) {
     .filter(Boolean);
 
   if (ingredientes.length === 0) {
-    return (
-      <View style={styles.tarjetaSinInfo}>
-        <Text style={styles.textoSinInfo}>{SIN_INFORMACION}</Text>
-      </View>
-    );
+    return <Text style={styles.infoTexto}>{SIN_INFORMACION}</Text>;
   }
 
   return (
@@ -309,18 +316,31 @@ function NutrienteFila({
   label,
   valor,
   unidad,
+  subfila = false,
 }: {
   label: string;
   valor: number | null;
-  unidad: string;
+  unidad?: string;
+  subfila?: boolean;
 }) {
   const hayValor = typeof valor === "number" && Number.isFinite(valor);
+  const valorStr = hayValor ? valor.toFixed(1) : SIN_INFORMACION;
 
   return (
     <View style={styles.filaNutriente}>
-      <Text style={styles.filaLabel}>{label}</Text>
+      <Text style={styles.filaLabel}>
+        {subfila ? (
+          <>
+            <Text style={styles.flechaSubfila}>  ↳ </Text>
+            {label}
+          </>
+        ) : (
+          label
+        )}
+      </Text>
       <Text style={styles.filaValor}>
-        {hayValor ? `${valor.toFixed(1)} ${unidad}` : "—"}
+        {valorStr}
+        {hayValor && unidad ? ` ${unidad}` : ""}
       </Text>
     </View>
   );
@@ -471,16 +491,11 @@ const styles = StyleSheet.create({
   contenidoSeccion: {
     padding: 16,
   },
-  tarjetaSinInfo: {
-    backgroundColor: "#e8e8e8",
-    borderRadius: 10,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    alignItems: "center",
-  },
-  textoSinInfo: {
+  infoTexto: {
     fontSize: 15,
-    color: COLORES.textoSuave,
+    color: COLORES.texto,
+    lineHeight: 22,
+    flexWrap: "wrap",
   },
   listaIngredientes: {
     gap: 3,
@@ -512,6 +527,11 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: COLORES.textoMedio,
     flex: 1,
+  },
+  flechaSubfila: {
+    fontSize: 20,
+    fontWeight: "900",
+    color: COLORES.principal,
   },
   filaValor: {
     fontSize: 15,
