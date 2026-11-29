@@ -3,55 +3,24 @@ import { categorias } from "@/data/categorias";
 import { etiquetas } from "@/data/etiquetas";
 import { marcas } from "@/data/marcas";
 import { COLORES_NUTRI_SCORE } from "@/constants/scores";
-import { obtenerHistorial } from "@/services/historial";
-import { limpiarHistorial } from "@/services/historial";
+import { limpiarHistorial, obtenerHistorial } from "@/services/historial";
 import { buscarProductos } from "@/services/openFoodFacts";
-import type { ProductoAPIResumen } from "@/transformers/openFoodFactsTransformer";
+import { buscarMatchLocal, normalizarTexto } from "@/utils/filtros";
 import { mensajeErrorAmigable } from "@/utils/errores";
 import type { ProductoHistorial } from "@/services/historial";
-import TarjetaProducto from "@/components/TarjetaProducto";
-import { aProductoTarjeta } from "@/components/TarjetaProducto";
+import TarjetaProducto, { aProductoTarjeta } from "@/components/TarjetaProducto";
 import type { ProductoParaTarjeta } from "@/components/TarjetaProducto";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, FlatList, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import "react-native-reanimated";
 
 function coincide(texto: string, busqueda: string): boolean {
-  return texto.toLowerCase().includes(busqueda.toLowerCase());
+  return normalizarTexto(texto).includes(normalizarTexto(busqueda));
 }
 
-// busca en los datos locales si el texto coincide con alguna marca,
-// categoria o etiqueta conocida. devuelve tipo, tag e id para navegar
-function buscarMatchLocal(
-  texto: string
-): { tipo: "marca" | "categoria" | "etiqueta"; tag: string; id: string; nombre: string } | null {
-  const t = texto.toLowerCase().trim();
-
-  for (const m of marcas) {
-    if (m.nombre.toLowerCase().includes(t)) {
-      return { tipo: "marca", tag: m.tagOFF, id: m.id, nombre: m.nombre };
-    }
-  }
-
-  for (const c of categorias) {
-    if (c.nombre.toLowerCase().includes(t)) {
-      return { tipo: "categoria", tag: c.tagOFF, id: c.id, nombre: c.nombre };
-    }
-  }
-
-  for (const e of etiquetas) {
-    if (e.nombre.toLowerCase().includes(t)) {
-      return { tipo: "etiqueta", tag: e.tagOFF, id: e.id, nombre: e.nombre };
-    }
-  }
-
-  return null;
-}
-
-// boton para ver mas resultados en la pantalla de la marca/categoria/etiqueta
 function ResultadoLink({ match }: { match: { tipo: "marca" | "categoria" | "etiqueta"; id: string; nombre: string } }) {
   const navegacion = useRouter();
 
@@ -72,12 +41,11 @@ function ResultadoLink({ match }: { match: { tipo: "marca" | "categoria" | "etiq
   );
 }
 
-// esta es la pantalla principal de la maqueta
 export default function IndexScreen() {
   const [busqueda, setBusqueda] = useState("");
+  const textoIngresado = useRef(busqueda);
   const [historial, setHistorial] = useState<ProductoHistorial[]>([]);
 
-  // estado para busqueda por texto contra la api
   const [resultadosBusqueda, setResultadosBusqueda] = useState<ProductoParaTarjeta[]>([]);
   const [buscando, setBuscando] = useState(false);
   const [errorBusqueda, setErrorBusqueda] = useState<string | null>(null);
@@ -88,6 +56,12 @@ export default function IndexScreen() {
       obtenerHistorial().then(setHistorial);
     }, [])
   );
+
+  function cambiarBusqueda(texto: string) {
+    // El efecto anterior puede seguir pendiente cuando cambia el texto.
+    textoIngresado.current = texto;
+    setBusqueda(texto);
+  }
 
   async function handleLimpiarHistorial() {
     await limpiarHistorial();
@@ -118,7 +92,11 @@ export default function IndexScreen() {
       return;
     }
 
-    const handler = setTimeout(async () => {
+    let activa = true;
+    const sigueVigente = () => activa && textoIngresado.current === busqueda;
+
+    const espera = setTimeout(async () => {
+      if (!sigueVigente()) return;
       setBuscando(true);
       setErrorBusqueda(null);
 
@@ -141,23 +119,29 @@ export default function IndexScreen() {
             : { etiqueta: match.tag };
 
         const res = await buscarProductos({ ...filtro, cantidadPorPagina: 20 });
-        setResultadosBusqueda(res.productos.map(aProductoTarjeta));
+        if (sigueVigente()) {
+          setResultadosBusqueda(res.productos.map(aProductoTarjeta));
+        }
       } catch (e) {
-        setErrorBusqueda(mensajeErrorAmigable(e));
-        setResultadosBusqueda([]);
+        if (sigueVigente()) {
+          setErrorBusqueda(mensajeErrorAmigable(e));
+          setResultadosBusqueda([]);
+        }
       } finally {
-        setBuscando(false);
+        if (sigueVigente()) setBuscando(false);
       }
     }, 400);
 
-    return () => clearTimeout(handler);
+    return () => {
+      activa = false;
+      clearTimeout(espera);
+    };
   }, [busqueda]);
 
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: "#1a1a1a" }}>
       <View style={{ flex: 1, backgroundColor: "#f4f4f4" }}>
       <ScrollView contentContainerStyle={styles.container}>
-        {/* encabezado principal de la pantalla */}
         <View style={{ width: "100%", gap: 8 }}>
           <Text style={styles.subtituloPrincipal}>GUIA DE ALIMENTOS</Text>
           <Text style={styles.tituloPrincipal}>
@@ -165,13 +149,12 @@ export default function IndexScreen() {
           </Text>
         </View>
 
-        {/* busqueda textual por marca, etiqueta o categoria */}
         <TextInput
           style={styles.inputBusqueda}
           placeholder="buscar por marca, etiqueta o categoria..."
           placeholderTextColor="#999"
           value={busqueda}
-          onChangeText={setBusqueda}
+          onChangeText={cambiarBusqueda}
           autoCapitalize="none"
           autoCorrect={false}
           clearButtonMode="while-editing"
@@ -184,7 +167,6 @@ export default function IndexScreen() {
           </Text>
         )}
 
-        {/* resultados de la api mientras se busca */}
         {resultadosBusqueda.length > 0 && (
           <View style={styles.bloqueLista}>
             <View style={styles.barraSeccion}>
@@ -231,7 +213,6 @@ type ItemLista = {
   nombre: string;
 };
 
-// este objeto relaciona cada categoria con una imagen local
 const IMAGENES_CATEGORIA: Record<string, any> = {
   beverages: require("@/assets/images/categorias/bebidas.png"),
   "cereals-and-potatoes": require("@/assets/images/categorias/Cereales.jpg"),
@@ -245,7 +226,6 @@ const IMAGENES_CATEGORIA: Record<string, any> = {
   "plant-based-foods": require("@/assets/images/categorias/Vegetales.jpg"),
 };
 
-// este objeto relaciona cada categoria con un icono visual
 const ICONOS_CATEGORIA: Record<string, string> = {
   beverages: "coffee",
   dairies: "tint",
@@ -292,7 +272,6 @@ function TarjetaCategoria({ item, onPress }: { item: ItemLista; onPress: () => v
   const icono = ICONOS_CATEGORIA[item.id] ?? "question";
   const imagen = IMAGENES_CATEGORIA[item.id];
   return (
-    // cada tarjeta representa una opcion de categoria
     <Pressable style={styles.tarjeta} onPress={onPress}>
       {imagen ? (
         <View style={styles.tarjetaConImagen}>
