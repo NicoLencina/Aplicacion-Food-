@@ -39,8 +39,7 @@ function expandirUPCE(digitos: string): string {
   }
 }
 
-// sanitiza y valida el codigo antes de consultar la api
-// evita pedir productos con strings vacios, controles o formatos imposibles
+// Adapta el valor leído o ingresado antes de consultar la API.
 export function sanitizarCodigoBarras(raw: string): CodigoSanitizado {
   const trimmed = raw.trim();
   if (!trimmed) {
