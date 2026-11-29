@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { buscarProductos } from "@/services/openFoodFacts";
 import type { ProductoAPIResumen } from "@/transformers/openFoodFactsTransformer";
 import { mensajeErrorAmigable } from "@/utils/errores";
+import { unirSinDuplicados } from "@/utils/filtros";
 import type { ProductoParaTarjeta } from "@/components/TarjetaProducto";
 import { aProductoTarjeta } from "@/components/TarjetaProducto";
 
@@ -12,44 +13,28 @@ type FiltroBusqueda = {
   tipo: TipoFiltro;
   tag: string;
   pais?: string;
-  // funcion opcional para filtrar u ordenar los resultados despues de la api
-  // categorias la usa para sacar productos que no corresponden
+  // Se aplica después de recibir cada página.
   filtrar?: (productos: ProductoAPIResumen[]) => ProductoAPIResumen[];
 };
 
 const PRODUCTOS_POR_PAGINA = 20;
 
-// evita repetir productos si la api devuelve codigos duplicados entre paginas
-function unirSinDuplicados(
-  actuales: ProductoParaTarjeta[],
-  nuevos: ProductoParaTarjeta[]
-) {
-  const ids = new Set(actuales.map((item) => item.id));
-  const filtrados = nuevos.filter((item) => !ids.has(item.id));
-  return [...actuales, ...filtrados];
-}
-
-// hook para buscar productos en la api con paginacion
-// funciona para categoria, marca o etiqueta segun el filtro que le pases
-// maneja carga inicial, carga de pagina siguiente y errores
 export function useProductos(filtro: FiltroBusqueda) {
   const [items, setItems] = useState<ProductoParaTarjeta[]>([]);
   const [cargando, setCargando] = useState(true);
   const [cargandoMas, setCargandoMas] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [pagina, setPagina] = useState(1);
-  const [total, setTotal] = useState(0);
+  const [errorMas, setErrorMas] = useState<string | null>(null);
+  const [hayMas, setHayMas] = useState(false);
+  const siguientePagina = useRef<number | null>(null);
   const cargaActivaRef = useRef(0);
 
   const { tipo, tag, pais, filtrar } = filtro;
 
-  // al principio tenia filtrar en las dependencias del useEffect
-  // pero como el wrapper la recrea en cada render, disparaba la carga de nuevo
-  // por eso lo guardo en un ref y lo leo adentro del efecto
+  // Cambiar la función de filtrado no debe disparar otra consulta.
   const filtrarRef = useRef(filtrar);
   filtrarRef.current = filtrar;
 
-  // arma los parametros para la api segun el tipo de filtro
   const armarParams = useCallback(
     (pag: number) => {
       const base: Record<string, string | number> = {
@@ -68,17 +53,18 @@ export function useProductos(filtro: FiltroBusqueda) {
     [tipo, tag, pais]
   );
 
-  // carga inicial cuando cambia el tipo, tag o pais
   useEffect(() => {
     if (!tag) return;
 
     const cargaId = cargaActivaRef.current + 1;
     cargaActivaRef.current = cargaId;
+    siguientePagina.current = null;
     setCargando(true);
+    setCargandoMas(false);
     setError(null);
+    setErrorMas(null);
     setItems([]);
-    setPagina(1);
-    setTotal(0);
+    setHayMas(false);
 
     buscarProductos(armarParams(1))
       .then((res) => {
@@ -87,8 +73,9 @@ export function useProductos(filtro: FiltroBusqueda) {
         let productos = res.productos;
         if (filtrarRef.current) productos = filtrarRef.current(productos);
 
-        setItems(productos.map(aProductoTarjeta));
-        setTotal(res.total);
+        setItems(unirSinDuplicados([], productos.map(aProductoTarjeta)));
+        siguientePagina.current = res.hayMas ? 2 : null;
+        setHayMas(res.hayMas);
       })
       .catch((e: unknown) => {
         if (cargaActivaRef.current !== cargaId) return;
@@ -101,39 +88,39 @@ export function useProductos(filtro: FiltroBusqueda) {
     return () => {
       if (cargaActivaRef.current === cargaId) {
         cargaActivaRef.current = cargaId + 1;
+        siguientePagina.current = null;
       }
     };
   }, [tipo, tag, pais, armarParams]);
 
-  // carga la pagina siguiente y acumula productos nuevos
-  const cargarMas = useCallback(() => {
-    if (cargandoMas || items.length >= total) return;
+  const cargarMas = useCallback(async () => {
+    const pagina = siguientePagina.current;
+    if (pagina === null) return;
 
     const cargaId = cargaActivaRef.current;
-    const proxPagina = pagina + 1;
+    // Reservar la página antes de que otro evento de la lista pueda pedirla.
+    siguientePagina.current = null;
     setCargandoMas(true);
+    setErrorMas(null);
 
-    buscarProductos(armarParams(proxPagina))
-      .then((res) => {
-        if (cargaActivaRef.current !== cargaId) return;
+    try {
+      const res = await buscarProductos(armarParams(pagina));
+      if (cargaActivaRef.current !== cargaId) return;
 
-        let productos = res.productos;
-        if (filtrarRef.current) productos = filtrarRef.current(productos);
+      let productos = res.productos;
+      if (filtrarRef.current) productos = filtrarRef.current(productos);
 
-        setItems((prev) => unirSinDuplicados(prev, productos.map(aProductoTarjeta)));
-        setPagina(proxPagina);
-        setTotal(res.total);
-      })
-      .catch(() => {
-        // si falla la pagina siguiente no mostramos error
-        // simplemente no se agregan productos nuevos
-      })
-      .finally(() => {
-        if (cargaActivaRef.current === cargaId) setCargandoMas(false);
-      });
-  }, [armarParams, cargandoMas, items.length, pagina, total]);
+      setItems((prev) => unirSinDuplicados(prev, productos.map(aProductoTarjeta)));
+      siguientePagina.current = res.hayMas ? pagina + 1 : null;
+      setHayMas(res.hayMas);
+    } catch (e: unknown) {
+      if (cargaActivaRef.current !== cargaId) return;
+      siguientePagina.current = pagina;
+      setErrorMas(mensajeErrorAmigable(e));
+    } finally {
+      if (cargaActivaRef.current === cargaId) setCargandoMas(false);
+    }
+  }, [armarParams]);
 
-  const hayMas = items.length < total;
-
-  return { items, cargando, cargandoMas, error, cargarMas, hayMas };
+  return { items, cargando, cargandoMas, error, errorMas, cargarMas, hayMas };
 }

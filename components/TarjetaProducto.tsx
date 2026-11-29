@@ -5,8 +5,6 @@ import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { ProductoAPIResumen } from "@/transformers/openFoodFactsTransformer";
 
-// lo minimo que necesita la tarjeta para funcionar
-// sirve tanto para datos locales como para datos de la api
 export type ProductoParaTarjeta = {
   id: string;
   nombre: string;
@@ -19,7 +17,6 @@ type Props = {
   producto: ProductoParaTarjeta;
 };
 
-// mapea el resumen de la api al formato que entiende la tarjeta
 export function aProductoTarjeta(item: ProductoAPIResumen): ProductoParaTarjeta {
   return {
     id: item.codigoBarras,
@@ -30,7 +27,6 @@ export function aProductoTarjeta(item: ProductoAPIResumen): ProductoParaTarjeta 
   };
 }
 
-// al tocar una tarjeta se abre la ficha del producto
 export default function TarjetaProducto({ producto }: Props) {
   const navegacion = useRouter();
   const colorScore = COLORES_NUTRI_SCORE[producto.nutriScore] ?? "#888";

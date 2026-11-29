@@ -27,8 +27,7 @@ const CAMPOS_DETALLE = [
   "nutriments",
 ].join(",");
 
-// limito los campos porque la api es mas rapida y no trae cosas que no uso
-// antes pedia todo y tardaba bastante mas
+// Solo se solicitan los campos necesarios para las tarjetas.
 const CAMPOS_LISTA = [
   "code",
   "product_name",
@@ -52,8 +51,7 @@ export type BusquedaParams = {
   cantidadPorPagina?: number;
 };
 
-// reintentos simples porque la api a veces falla sin razon aparente
-// probe con axios pero era muchisimo codigo para lo que necesitaba
+// Cada intento tiene su propio tiempo máximo para no dejar la consulta pendiente.
 async function pedirFetch(url: string): Promise<Record<string, unknown>> {
   const MAX_INTENTOS = 4;
   const TIMEOUT_POR_INTENTO = 8000;
@@ -102,11 +100,13 @@ export async function fetchProductoPorCodigo(
   return transformarRespuestaProducto(data);
 }
 
+type ResultadoBusquedaPaginada = ResultadoBusquedaAPI & { hayMas: boolean };
+
 // busca productos usando filtros de categoria, marca o etiqueta
-// no busca por nombre de producto (search_terms) porque el profesor lo descarto
+// No usa search_terms: la búsqueda trabaja con etiquetas de la API.
 export async function buscarProductos(
   params: BusquedaParams
-): Promise<ResultadoBusquedaAPI> {
+): Promise<ResultadoBusquedaPaginada> {
   const filtros: string[] = [];
 
   if (params.categoria) {
@@ -136,5 +136,10 @@ export async function buscarProductos(
 
   const url = `${BASE}/search?${query}`;
   const data = await pedirFetch(url);
-  return transformarResultadoBusqueda(data);
+  const resultado = transformarResultadoBusqueda(data);
+  // El total de la API incluye productos que la app puede descartar.
+  const hayMas = Array.isArray(data.products) && data.products.length > 0
+    && pagina * cantidad < resultado.total;
+
+  return { ...resultado, hayMas };
 }

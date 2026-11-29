@@ -1,24 +1,24 @@
 import ListadoVacio from "@/components/ListadoVacio";
 import TarjetaProducto from "@/components/TarjetaProducto";
 import type { ProductoParaTarjeta } from "@/components/TarjetaProducto";
-import { ActivityIndicator, FlatList, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 
 type Props = {
   items: ProductoParaTarjeta[];
   cargando: boolean;
   cargandoMas: boolean;
   error: string | null;
+  errorMas: string | null;
   cargarMas: () => void;
   hayMas: boolean;
 };
 
-// componente compartido para mostrar listas de productos con infinite scroll
-// maneja los estados de carga, error, vacio y paginacion automatica
 export default function ListadoProductos({
   items,
   cargando,
   cargandoMas,
   error,
+  errorMas,
   cargarMas,
   hayMas,
 }: Props) {
@@ -39,9 +39,11 @@ export default function ListadoProductos({
     );
   }
 
-  if (items.length === 0) {
+  if (items.length === 0 && !hayMas) {
     return <ListadoVacio />;
   }
+
+  const cargarAlLlegarAlFinal = hayMas && items.length > 0 && !cargandoMas && !errorMas;
 
   return (
     <FlatList
@@ -49,13 +51,20 @@ export default function ListadoProductos({
       keyExtractor={(item) => item.id}
       renderItem={({ item }) => <TarjetaProducto producto={item} />}
       contentContainerStyle={styles.lista}
-      onEndReached={hayMas ? cargarMas : undefined}
+      onEndReached={cargarAlLlegarAlFinal ? cargarMas : undefined}
       onEndReachedThreshold={0.3}
       ListFooterComponent={
         cargandoMas ? (
           <View style={styles.cargandoMas}>
             <ActivityIndicator size="small" color="#2a7f9e" />
-            <Text style={styles.textoCargandoMas}>cargando mas productos...</Text>
+            <Text style={styles.textoCargandoMas}>cargando más productos...</Text>
+          </View>
+        ) : hayMas ? (
+          <View style={styles.piePagina}>
+            {errorMas && <Text style={styles.textoError}>{errorMas}</Text>}
+            <Pressable accessibilityRole="button" onPress={cargarMas} style={styles.botonPagina}>
+              <Text style={styles.textoBoton}>{errorMas ? "Reintentar" : "Cargar más productos"}</Text>
+            </Pressable>
           </View>
         ) : null
       }
@@ -88,6 +97,20 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 10,
     paddingVertical: 16,
+  },
+  piePagina: {
+    alignItems: "center",
+    gap: 8,
+    paddingVertical: 12,
+  },
+  botonPagina: {
+    backgroundColor: "#2a7f9e",
+    borderRadius: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  textoBoton: {
+    color: "#fff",
   },
   textoCargandoMas: {
     fontSize: 14,

@@ -1,6 +1,5 @@
 import { StyleSheet, Text } from "react-native";
 
-// muestra mensaje cuando no hay productos para el filtro seleccionado
 export default function ListadoVacio() {
   return <Text style={styles.mensajeVacio}>No hay productos</Text>;
 }

@@ -1,6 +1,4 @@
-// transforma la respuesta cruda de la api de open food facts
-// en objetos que la app puede usar sin riesgos
-// la api devuelve muchos campos y a veces vienen vacios
+// Convierte las respuestas de Open Food Facts y representa los datos faltantes.
 
 // null significa que la api no devolvio el valor
 // (distinto de 0, que es un valor valido)
@@ -60,10 +58,7 @@ function capitalizarTexto(texto: string): string {
   return texto.charAt(0).toUpperCase() + texto.slice(1).toLowerCase();
 }
 
-// la api trae el texto de ingredientes medio crudo: todo mayusculas,
-// palabras pegadas a numeros, porcentajes con coma decimal, a veces
-// parentesis mal puestos. esta funcion lo deja mas presentable
-// antes de que la pantalla lo reciba
+// Ajusta el texto de ingredientes sin traducirlo.
 export function limpiarTextoIngredientes(texto: string): string {
   return texto
     .trim()
@@ -80,9 +75,6 @@ export function limpiarTextoIngredientes(texto: string): string {
     .trim();
 }
 
-// texto descriptivo para cada grado de nutri-score
-
-// texto descriptivo para cada grado de nutri-score
 export function textoNutriScore(grado: string): string {
   const mapa: Record<string, string> = {
     a: "Excelente",
@@ -98,7 +90,6 @@ export function textoNutriScore(grado: string): string {
   return mapa[key];
 }
 
-// texto descriptivo para cada grado de eco-score
 export function textoEcoScore(grado: string): string {
   const mapa: Record<string, string> = {
     a: "Excelente",
@@ -114,7 +105,6 @@ export function textoEcoScore(grado: string): string {
   return mapa[key];
 }
 
-// texto descriptivo para grupo nova
 export function textoGrupoNova(grupo: string): string {
   const mapa: Record<string, string> = {
     "1": "Sin procesar",
@@ -130,12 +120,10 @@ function valorSeguro(valor: unknown, fallback: number): number {
   return fallback;
 }
 
-// version para nutrientes: devuelve null cuando la api no manda el valor,
-// en vez de inventar un 0. asi la pantalla puede mostrar "sin informacion"
+// Cero es un valor válido; null representa un dato ausente.
 function valorNutricionalSeguro(valor: unknown): number | null {
   if (typeof valor === "number" && !Number.isNaN(valor)) return valor;
 
-  // uso null para diferenciar dato faltante de un 0 real que venga de la api
   return null;
 }
 
@@ -146,8 +134,7 @@ function textoSeguro(valor: unknown, fallback: string): string {
   return texto.length > 0 ? texto : fallback;
 }
 
-// normaliza valores de scores (nutriScore, ecoScore) a un formato consistente.
-// si el valor es null, undefined, vacio, "unknown" o "not-applicable" devuelve el fallback
+// Solo se reconocen los cuatro grupos NOVA.
 function normalizarGrupoNova(raw: unknown): string {
   if (raw == null) return "?";
   const num = Number(raw);
@@ -196,8 +183,6 @@ function transformarNutrientes(raw: Record<string, unknown> | undefined): Nutrie
   };
 }
 
-// convierte el objeto producto crudo de la api en un ProductoAPIDetalle seguro
-// maneja campos faltantes, null, undefined y strings vacios
 export function transformarProducto(
   raw: Record<string, unknown> | undefined
 ): ProductoAPIDetalle | null {
@@ -217,7 +202,7 @@ export function transformarProducto(
     ingredientes: limpiarTextoIngredientes(
       primerTextoDisponible(
         [raw.ingredients_text_es, raw.ingredients_text_en, raw.ingredients_text],
-        "sin informacion"
+        ""
       )
     ),
     nutrientes: transformarNutrientes(
@@ -226,7 +211,6 @@ export function transformarProducto(
   };
 }
 
-// convierte la respuesta completa de /api/v2/product/{barcode}.json
 export function transformarRespuestaProducto(
   raw: Record<string, unknown>
 ): { producto: ProductoAPIDetalle | null; encontrado: boolean } {
@@ -242,12 +226,9 @@ export function transformarRespuestaProducto(
   return { producto, encontrado: true };
 }
 
-// convierte un item de la lista de resultados de busqueda
 function transformarItemBusqueda(
   raw: Record<string, unknown>
 ): ProductoAPIResumen {
-  // extraer categories_tags de forma segura
-  // la api devuelve un array de strings como ["en:beverages", "en:sodas"]
   const rawTags = raw.categories_tags;
   const categoriesTags = Array.isArray(rawTags)
     ? rawTags.filter((t): t is string => typeof t === "string")
@@ -268,9 +249,7 @@ function transformarItemBusqueda(
   };
 }
 
-// convierte la respuesta de /api/v2/search
-// ademas filtra productos sin codigo de barras para evitar
-// que la app intente navegar a fichas que no existen
+// Sin código de barras no se puede abrir la ficha del producto.
 export function transformarResultadoBusqueda(
   raw: Record<string, unknown>
 ): ResultadoBusquedaAPI {

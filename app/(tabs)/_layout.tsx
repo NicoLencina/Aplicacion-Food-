@@ -1,10 +1,8 @@
 import { Tabs } from 'expo-router';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 
-// este archivo arma la barra inferior con las tres pantallas principales
 export default function RootLayout() {
   return (
-    // tabs muestra botones abajo para cambiar de pantalla
     <Tabs screenOptions={{
       headerShown: false,
       tabBarStyle: {

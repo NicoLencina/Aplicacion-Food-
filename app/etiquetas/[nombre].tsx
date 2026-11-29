@@ -9,7 +9,6 @@ type EtiquetaParams = {
   nombre: string;
 };
 
-// muestra los productos de la api que tienen esta etiqueta
 export default function PantallaEtiqueta() {
   const { nombre } = useLocalSearchParams<EtiquetaParams>();
   const etiqueta = etiquetas.find((e) => e.id === nombre);
@@ -17,7 +16,7 @@ export default function PantallaEtiqueta() {
   const tagOFF = etiqueta?.tagOFF;
   const insets = useSafeAreaInsets();
 
-  const { items, cargando, cargandoMas, error, cargarMas, hayMas } = useProductos({
+  const { items, cargando, cargandoMas, error, errorMas, cargarMas, hayMas } = useProductos({
     tipo: "etiqueta",
     tag: tagOFF ?? "",
   });
@@ -57,6 +56,7 @@ export default function PantallaEtiqueta() {
         cargando={cargando}
         cargandoMas={cargandoMas}
         error={error}
+        errorMas={errorMas}
         cargarMas={cargarMas}
         hayMas={hayMas}
       />

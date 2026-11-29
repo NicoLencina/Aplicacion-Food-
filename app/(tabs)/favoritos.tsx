@@ -15,8 +15,6 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-// muestra los productos que el usuario guardo como favoritos
-
 export default function PantallaFavoritos() {
   const [favoritos, setFavoritos] = useState<ProductoFavorito[]>([]);
   const [editando, setEditando] = useState(false);

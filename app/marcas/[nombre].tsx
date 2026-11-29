@@ -9,7 +9,6 @@ type MarcaParams = {
   nombre: string;
 };
 
-// muestra los productos de esta marca desde la api de open food facts
 export default function PantallaMarca() {
   const { nombre } = useLocalSearchParams<MarcaParams>();
   const marca = marcas.find((m) => m.id === nombre);
@@ -17,7 +16,7 @@ export default function PantallaMarca() {
   const tagOFF = marca?.tagOFF;
   const insets = useSafeAreaInsets();
 
-  const { items, cargando, cargandoMas, error, cargarMas, hayMas } = useProductos({
+  const { items, cargando, cargandoMas, error, errorMas, cargarMas, hayMas } = useProductos({
     tipo: "marca",
     tag: tagOFF ?? "",
   });
@@ -57,6 +56,7 @@ export default function PantallaMarca() {
         cargando={cargando}
         cargandoMas={cargandoMas}
         error={error}
+        errorMas={errorMas}
         cargarMas={cargarMas}
         hayMas={hayMas}
       />
