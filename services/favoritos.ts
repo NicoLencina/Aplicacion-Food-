@@ -1,7 +1,15 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
+// Favoritos de cada cuenta, guardados en Firestore.
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  onSnapshot,
+  setDoc,
+} from "firebase/firestore";
+import type { DocumentSnapshot } from "firebase/firestore";
 
-// este servicio persiste los favoritos del usuario usando asyncstorage
-// guarda una lista de objetos ProductoFavorito bajo la clave 'favoritos'
+import { db } from "@/services/firebase";
 
 export type ProductoFavorito = {
   id: string;
@@ -11,76 +19,93 @@ export type ProductoFavorito = {
   imagenUrl?: string;
 };
 
-const CLAVE = "favoritos";
+const COLECCION = "favoritos";
+const USUARIOS = "users";
 
-// lee la lista desde el storage
-// si el json esta corrupto devuelve array vacio
-export async function obtenerFavoritos(): Promise<ProductoFavorito[]> {
-  try {
-    const raw = await AsyncStorage.getItem(CLAVE);
-    if (!raw) return [];
-
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-
-    // filtrar solo objetos con la estructura minima
-    return parsed.filter(
-      (item): item is ProductoFavorito =>
-        typeof item === "object" &&
-        item !== null &&
-        typeof item.id === "string" &&
-        typeof item.nombre === "string"
-    );
-  } catch {
-    return [];
-  }
+// Cada cuenta tiene su propia lista: users/{uid}/favoritos/{codigoBarras}
+function listaDe(uid: string) {
+  return collection(db, USUARIOS, uid, COLECCION);
 }
 
-// guarda la lista completa en el storage
-async function guardarFavoritos(lista: ProductoFavorito[]): Promise<void> {
-  await AsyncStorage.setItem(CLAVE, JSON.stringify(lista));
+function favoritoDe(uid: string, codigoBarras: string) {
+  return doc(db, USUARIOS, uid, COLECCION, codigoBarras);
 }
 
-// agrega un producto si no esta ya
+// Un documento incompleto se descarta en vez de romper la lista.
+function aFavorito(documento: DocumentSnapshot): ProductoFavorito | null {
+  const datos = documento.data();
+  if (!datos || typeof datos.nombre !== "string") return null;
+
+  return {
+    id: documento.id,
+    nombre: datos.nombre,
+    marca: typeof datos.marca === "string" ? datos.marca : "",
+    nutriScore: typeof datos.nutriScore === "string" ? datos.nutriScore : "?",
+    imagenUrl: typeof datos.imagenUrl === "string" && datos.imagenUrl ? datos.imagenUrl : undefined,
+  };
+}
+
+// Avisa con la lista completa cada vez que cambia en el servidor.
+// Devuelve la función para cortar la escucha.
+export function watch(
+  uid: string,
+  alCambiar: (lista: ProductoFavorito[]) => void,
+  alFallar?: (error: unknown) => void
+): () => void {
+  return onSnapshot(
+    listaDe(uid),
+    (instantanea) => {
+      const lista: ProductoFavorito[] = [];
+      for (const documento of instantanea.docs) {
+        const favorito = aFavorito(documento);
+        if (favorito) lista.push(favorito);
+      }
+      alCambiar(lista);
+    },
+    (error) => alFallar?.(error)
+  );
+}
+
 export async function agregarFavorito(
+  uid: string,
   producto: ProductoFavorito
 ): Promise<void> {
-  const lista = await obtenerFavoritos();
-  const existe = lista.some((p) => p.id === producto.id);
-  if (!existe) {
-    lista.push(producto);
-    await guardarFavoritos(lista);
-  }
+  if (!uid) return;
+
+  await setDoc(favoritoDe(uid, producto.id), {
+    nombre: producto.nombre,
+    marca: producto.marca,
+    nutriScore: producto.nutriScore,
+    ...(producto.imagenUrl ? { imagenUrl: producto.imagenUrl } : {}),
+  });
 }
 
-// elimina un producto por su id
-export async function eliminarFavorito(id: string): Promise<void> {
-  const lista = await obtenerFavoritos();
-  const filtrada = lista.filter((p) => p.id !== id);
-  await guardarFavoritos(filtrada);
+export async function eliminarFavorito(uid: string, codigoBarras: string): Promise<void> {
+  if (!uid) return;
+  await deleteDoc(favoritoDe(uid, codigoBarras));
 }
 
-interface ExisteResultado {
-  existe: boolean;
+export async function esFavorito(
+  uid: string,
+  codigoBarras: string
+): Promise<{ existe: boolean }> {
+  if (!uid) return { existe: false };
+  const documento = await getDoc(favoritoDe(uid, codigoBarras));
+  return { existe: documento.exists() };
 }
 
-// consulta si un producto esta en favoritos
-export async function esFavorito(id: string): Promise<ExisteResultado> {
-  const lista = await obtenerFavoritos();
-  return { existe: lista.some((p) => p.id === id) };
-}
-
-// agrega o saca segun estado actual
-// devuelve el nuevo estado para que la ui reaccione rapido
+// Devuelve el estado resultante para actualizar el corazón.
 export async function alternarFavorito(
+  uid: string,
   producto: ProductoFavorito
 ): Promise<boolean> {
-  const existe = await esFavorito(producto.id);
-  if (existe.existe) {
-    await eliminarFavorito(producto.id);
+  const actual = await esFavorito(uid, producto.id);
+
+  if (actual.existe) {
+    await eliminarFavorito(uid, producto.id);
     return false;
-  } else {
-    await agregarFavorito(producto);
-    return true;
   }
+
+  await agregarFavorito(uid, producto);
+  return true;
 }

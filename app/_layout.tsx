@@ -15,6 +15,7 @@ export default function RootLayout() {
         <Stack.Screen name="etiquetas/[nombre]" />
 
         <Stack.Screen name="fichas/[id]" />
+        <Stack.Screen name="acceso" />
       </Stack>
       </View>
     </>

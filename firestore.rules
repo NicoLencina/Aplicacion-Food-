@@ -1,0 +1,20 @@
+rules_version = '2';
+
+// Favoritos por cuenta.
+// Cada persona lee y escribe solo su propia lista: users/{uid}/favoritos/{codigoBarras}.
+// El resto de la base queda cerrado: nada más se guarda desde la aplicación.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function esLaMismaCuenta(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    match /users/{uid}/favoritos/{codigoBarras} {
+      allow read, write: if esLaMismaCuenta(uid);
+    }
+
+    match /{documento=**} {
+      allow read, write: if false;
+    }
+  }
+}
