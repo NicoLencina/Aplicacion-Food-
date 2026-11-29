@@ -1,64 +1,41 @@
-# Aplicacion Food - API Open Food Facts
+# Consulta de productos en Open Food Facts
 
-## Batch: conexion de la pantalla de detalle a la API
+La aplicación consulta productos por código de barras y listas por categoría, marca o etiqueta. El acceso está concentrado en `services/openFoodFacts.ts`.
 
-### Que se hizo
+## Recorrido de los datos
 
-Se conecto la pantalla dinamica `app/fichas/[id].tsx` a la API de Open Food Facts.
+1. La pantalla o su función de consulta solicita un producto o una página.
+2. El servicio arma la URL y pide solo los campos que necesita la aplicación.
+3. `transformers/openFoodFactsTransformer.ts` convierte la respuesta en los tipos de la aplicación.
+4. El listado muestra tarjetas y la ficha presenta el detalle.
 
-- el parametro `id` de la ruta se usa como codigo de barras para llamar a `fetchProductoPorCodigo()` del servicio en `services/openFoodFacts.ts`
-- se agregaron estados de `loading` (cargando), `error` (error) y `producto` (datos del producto) con `useState` + `useEffect`
-- la pantalla muestra mensajes en espanol para los estados de carga, error y producto no encontrado
-- cuando el producto se carga correctamente, se renderizan los datos transformados por `openFoodFactsTransformer.ts`
-- si la API devuelve una imagen, se muestra con el componente `Image` de React Native; si no, se muestra el placeholder emoji
+Los datos de `data/` definen las opciones de navegación y sus etiquetas de Open Food Facts. No contienen productos de ejemplo.
 
-### Secciones eliminadas de la maqueta original
+## Consultas
 
-- categoria: la API no devuelve un id de categoria simple como el de la maqueta local
-- etiquetas: el modelo de la API no incluye ids de etiquetas
-- descripcion: la API no tiene un campo de descripcion separado del nombre
+- `fetchProductoPorCodigo(codigo)`: consulta el detalle y devuelve si se encontró el producto.
+- `buscarProductos(params)`: consulta por `categories_tags`, `brands_tags` o `labels_tags`, con página y cantidad de resultados.
+- `useProductos`: consulta y acumula páginas para categorías, marcas y etiquetas, con veinte productos por página.
+- `useBusquedaProductos`: espera una pausa de escritura, resuelve el texto contra las opciones locales y consulta páginas de diez productos.
 
-### Archivos modificados
+La búsqueda de texto no busca cualquier nombre de producto: selecciona una marca, categoría o etiqueta del catálogo de opciones de la aplicación.
 
-- `app/fichas/[id].tsx` — reemplazo de datos mock por llamada a la API con estados loading/error/success, etiquetas de scores en espanol, subtitulos descriptivos
-- `transformers/openFoodFactsTransformer.ts` — se agrego limpiarTextoIngredientes() para normalizar el texto crudo de ingredientes de la API
-- `Aplicación Food - API Open Food Facts.md` — este archivo
+## Datos faltantes e idioma
 
-### Notas sobre datos de la API
+Para nombres e ingredientes se prioriza el texto en español, luego en inglés y finalmente el campo genérico.
 
-El texto crudo de ingredientes que devuelve Open Food Facts (`ingredients_text`) suele incluir guiones bajos, espacios multiples y mayusculas inconsistentes. El transformer aplica `limpiarTextoIngredientes()` para normalizar esos artefactos antes de mostrarlos al usuario, sin modificar nombres quimicos ni alergenos en mayuscula.
+Los nutrientes ausentes se representan con `null`, no con cero. Los ingredientes ausentes llegan como texto vacío para que la ficha muestre su aviso. Las clasificaciones sin datos usan `?`.
 
-### Soporte de idioma espanol
+La limpieza de ingredientes quita guiones bajos, ajusta espacios y cambia mayúsculas y minúsculas. No traduce el contenido.
 
-Cuando la API dispone del campo especifico para espanol (ej. `ingredients_text_es`), el transformer lo prioriza antes de caer al campo generico `ingredients_text`. Esto aplica tambien a futuros campos localizados que se agreguen, siguiendo el mismo patron: preferir el sufijo `_es`, luego el campo base generico, y finalmente un valor por defecto.
+## Filtros de categorías
 
-### Conexion de categorias a la API
+La pantalla de categorías consulta productos asociados a Argentina. Después aplica reglas adicionales a bebidas y snacks: excluye ciertas etiquetas y ordena primero los productos con etiquetas afines. Las otras categorías no tienen esas reglas adicionales.
 
-La pantalla `app/categorias/[nombre].tsx` ahora busca productos reales en Open Food Facts en vez de filtrar datos mock locales.
+Estos filtros actúan sobre los resultados recibidos; no modifican los datos del servicio.
 
-- cada categoria local tiene su tag OFF definido en `data/categorias.ts`, junto al resto de sus datos
-- la busqueda filtra por categoria + pais Argentina (`countries_tags=en:argentina`) y trae hasta 60 resultados crudos
-- el transformer prioriza nombres en espanol cuando existen, y cae a ingles o generico si no
-- al tocar un producto navega a la ficha por codigo de barras (`/fichas/{codigoBarras}`)
-- los resultados se mapean al formato `ProductoParaTarjeta` que entiende `TarjetaProducto`
+## Errores y límites actuales
 
-### Batch: filtrado post-API por categories_tags
+El servicio tiene un tiempo máximo de ocho segundos por intento y hasta cuatro intentos; no reintenta las respuestas HTTP 404. Los mensajes para el usuario se resuelven en `utils/errores.ts`.
 
-Las categorias de Open Food Facts son colaborativas: cualquier colaborador puede etiquetar un producto. Esto genera ruido — por ejemplo, fideos aparecen como "snacks" o yerba como "bebida".
-
-Para solucionarlo, la pantalla ahora aplica filtros locales **despues** de recibir los datos de la API:
-
-- se agrego `categories_tags` a los campos solicitados en la busqueda (`CAMPOS_LISTA`)
-- el transformer extrae `categoriesTags: string[]` en `ProductoAPIResumen`
-- en la pantalla, se definieron reglas `incluir`/`excluir` por categoria local
-  - **beverages**: solo sodas, aguas, jugos (`en:sodas`, `en:carbonated-drinks`, `en:waters`, `en:fruit-juices`, `en:juices-and-nectars`, `en:soft-drinks`); excluye yerba, te, cafe
-  - **snacks**: solo snacks salados, papas, crackers (`en:salty-snacks`, `en:chips-and-fries`, `en:crackers`, `en:snack-foods`); excluye pastas, fideos, comidas preparadas
-  - otras categorias no tienen reglas explicitas para no sobre-filtrar
-- si tras filtrar no quedan productos, se muestra lista vacia en vez de datos erroneos
-- se piden 60 productos por pagina para tener margen de filtrado y se muestran los primeros 20 limpios
-
-### Pendiente
-
-- buscar, escaner, favoritos y navegacion todavia no estan conectados
-- los datos mock en `data/productos.ts` siguen siendo el scaffolding temporal para otras pantallas
-- las pantallas de marcas y etiquetas siguen usando datos mock (pendiente de conectar a la API)
+El fin de la paginación se calcula con la página pedida y el total de la API, antes de los filtros de la aplicación. Si una página viene vacía desde la API, el listado deja de pedir más. Si la aplicación descartó todos los productos de una página pero quedan páginas, se puede tocar **Cargar más productos**. Si falla una página siguiente, la lista conserva lo cargado y **Reintentar** vuelve a pedir esa misma página.
