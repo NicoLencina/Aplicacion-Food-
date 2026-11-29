@@ -1,14 +1,8 @@
 import FontAwesome from "@expo/vector-icons/FontAwesome";
-import type { BarcodeScanningResult, BarcodeType } from "expo-camera";
-import { CameraView, useCameraPermissions } from "expo-camera";
+import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { router, useFocusEffect } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  Keyboard,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -17,576 +11,242 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { sanitizarCodigoBarras } from "@/utils/barcode";
-import { fetchProductoPorCodigo } from "@/services/openFoodFacts";
-import type { ProductoAPIDetalle } from "@/transformers/openFoodFactsTransformer";
-import { mensajeErrorAmigable } from "@/utils/errores";
-import { agregarAlHistorial } from "@/services/historial";
+import ListadoProductos from "@/components/ListadoProductos";
+import ModalEscaner from "@/components/ModalEscaner";
+import { armarRuta, RUTAS } from "@/constants/rutas";
+import { useBusquedaProductos } from "@/hooks/useBusquedaProductos";
+import type { TipoFiltro } from "@/utils/filtros";
+import { rutaDelFiltro } from "@/utils/filtros";
 
-// tipos de codigo de barras que soporta la camara
-
-const TIPOS_BARCODE: BarcodeType[] = [
-  "ean13",
-  "ean8",
-  "upc_a",
-  "upc_e",
-  "code128",
-];
-
-const KEYBOARD_OFFSET = Platform.OS === "ios" ? 100 : 0;
-const DELAY_REESCANEO_MS = 1500;
-
-// pantalla principal de busqueda con escaner integrado
-// la camara ocupa casi toda la pantalla y abajo esta el ingreso manual
+const NOMBRE_TIPO: Record<TipoFiltro, string> = {
+  marca: "Marca",
+  categoria: "Categoría",
+  etiqueta: "Etiqueta",
+};
 
 export default function PantallaBusqueda() {
-  const [permission, requestPermission] = useCameraPermissions();
-  const [scanned, setScanned] = useState(false);
-  const [codigoInput, setCodigoInput] = useState("");
-  const [errorCodigo, setErrorCodigo] = useState<string | null>(null);
-  const [cargando, setCargando] = useState(false);
-  const [tecladoVisible, setTecladoVisible] = useState(false);
-  const [productoEncontrado, setProductoEncontrado] = useState<ProductoAPIDetalle | null>(null);
-  const codigoProcesadoRef = useRef<string | null>(null);
-  const escaneandoRef = useRef(false);
-  const ultimoCodigoRef = useRef<string | null>(null);
+  const [texto, setTexto] = useState("");
+  const [escanerVisible, setEscanerVisible] = useState(false);
+  const [codigoPendiente, setCodigoPendiente] = useState<string | null>(null);
 
-  // cuando volvemos de la ficha, reseteamos para poder escanear de nuevo
-  useFocusEffect(
-    useCallback(() => {
-      setScanned(false);
-      escaneandoRef.current = false;
-      ultimoCodigoRef.current = null;
-    }, [])
-  );
+  const { items, match, cargando, cargandoMas, error, errorMas, cargarMas, hayMas } =
+    useBusquedaProductos(texto);
 
-  const cerrarTeclado = useCallback(() => {
-    Keyboard.dismiss();
-  }, []);
+  // La ficha debe abrirse sin el modal del escáner encima.
+  useEffect(() => {
+    if (escanerVisible || !codigoPendiente) return;
 
-  const resetearEscaneo = useCallback(() => {
-    cerrarTeclado();
-    setErrorCodigo(null);
-    setProductoEncontrado(null);
-    codigoProcesadoRef.current = null;
-    setScanned(false);
-    escaneandoRef.current = false;
+    router.push(armarRuta(RUTAS.FICHA, { id: codigoPendiente }));
+    setCodigoPendiente(null);
+  }, [escanerVisible, codigoPendiente]);
 
-    // delay antes de permitir re-escaneo porque sino la camara
-    // escanea el mismo codigo otra vez al instante
-    // el profesor dijo que onBarCodeScanned no para nunca solo
-    setTimeout(() => {
-      ultimoCodigoRef.current = null;
-    }, DELAY_REESCANEO_MS);
-  }, [cerrarTeclado]);
+  function handleVerProducto(codigo: string) {
+    setEscanerVisible(false);
+    setCodigoPendiente(codigo);
+  }
 
-  const handleVerProducto = useCallback(() => {
-    const codigo = codigoProcesadoRef.current;
-    if (!productoEncontrado || !codigo) return;
-
-    cerrarTeclado();
-    agregarAlHistorial({
-      id: productoEncontrado.codigoBarras,
-      nombre: productoEncontrado.nombre,
-      marca: productoEncontrado.marcas,
-      nutriScore: productoEncontrado.nutriScore,
-      imagenUrl: productoEncontrado.imagenUrl || undefined,
-    });
-    router.push(`/fichas/${encodeURIComponent(codigo)}`);
-  }, [productoEncontrado, cerrarTeclado]);
-
-  const procesarCodigo = useCallback(
-    async (codigo: string) => {
-      codigoProcesadoRef.current = codigo;
-      setCargando(true);
-      setErrorCodigo(null);
-      setProductoEncontrado(null);
-
-      try {
-        const res = await fetchProductoPorCodigo(codigo);
-        if (res.encontrado && res.producto) {
-          setCodigoInput("");
-          setProductoEncontrado(res.producto);
-        } else {
-          setErrorCodigo("Producto no encontrado");
-        }
-      } catch (e) {
-        setErrorCodigo(mensajeErrorAmigable(e));
-      } finally {
-        setCargando(false);
-        escaneandoRef.current = false;
-      }
-    },
-    [],
-  );
-
-  const handleBarcodeScanned = useCallback(
-    (result: BarcodeScanningResult) => {
-      if (scanned || escaneandoRef.current) return;
-
-      const sanitizado = sanitizarCodigoBarras(result.data);
-      if (!sanitizado.valido) {
-        setErrorCodigo(sanitizado.error);
-        return;
-      }
-
-      // no procesar el mismo codigo dos veces seguidas
-      if (ultimoCodigoRef.current === sanitizado.codigo) return;
-      ultimoCodigoRef.current = sanitizado.codigo;
-
-      escaneandoRef.current = true;
-      setScanned(true);
-      setCodigoInput("");
-
-      procesarCodigo(sanitizado.codigo);
-    },
-    [scanned, procesarCodigo],
-  );
-
-  const handleBuscar = useCallback(() => {
-    if (escaneandoRef.current) return;
-
-    cerrarTeclado();
-
-    const resultado = sanitizarCodigoBarras(codigoInput);
-    if (!resultado.valido) {
-      setErrorCodigo(resultado.error);
-      setScanned(false);
-      escaneandoRef.current = false;
-      return;
-    }
-    escaneandoRef.current = true;
-    setScanned(true);
-    setErrorCodigo(null);
-    setCodigoInput("");
-    procesarCodigo(resultado.codigo);
-  }, [codigoInput, procesarCodigo, cerrarTeclado]);
+  const hayTexto = texto.trim().length > 0;
+  const sinCoincidencia = hayTexto && !match && !cargando;
 
   return (
-    <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: "#1a1a1a" }}>
+    <SafeAreaView edges={["top"]} style={styles.safe}>
       <StatusBar style="light" />
-      <KeyboardAvoidingView
-        style={styles.container}
-        behavior="padding"
-        keyboardVerticalOffset={KEYBOARD_OFFSET}
-      >
-      {/* seccion de la camara con escaneo */}
-      <Pressable style={styles.cameraSection} onPress={cerrarTeclado}>
-        {permission?.granted ? (
-          <CameraView
-            style={StyleSheet.absoluteFill}
-            facing="back"
-            barcodeScannerSettings={{ barcodeTypes: TIPOS_BARCODE }}
-            onBarcodeScanned={scanned ? undefined : handleBarcodeScanned}
-          />
-        ) : (
-          <View style={styles.permissionContainer}>
-            <FontAwesome name="camera" size={48} color="#555" />
-            <Text style={styles.permissionText}>
-              Necesitamos acceso a la cámara para escanear códigos de barras
-            </Text>
-            {permission?.canAskAgain !== false && (
-              <Pressable style={styles.permissionButton} onPress={requestPermission}>
-                <Text style={styles.permissionButtonText}>Permitir acceso</Text>
+      <View style={styles.container}>
+        <View style={styles.encabezado}>
+          <Text style={styles.titulo}>Buscar productos</Text>
+
+          <View style={styles.filaInput}>
+            <FontAwesome name="search" size={18} color="#888" />
+            <TextInput
+              style={styles.input}
+              placeholder="marca, categoría o etiqueta"
+              placeholderTextColor="#999"
+              value={texto}
+              onChangeText={setTexto}
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="search"
+              keyboardAppearance="dark"
+            />
+
+            {hayTexto && (
+              <Pressable
+                onPress={() => setTexto("")}
+                hitSlop={8}
+                accessibilityLabel="Limpiar búsqueda"
+              >
+                <FontAwesome name="times-circle" size={18} color="#888" />
               </Pressable>
             )}
-            {permission?.canAskAgain === false && (
-              <Text style={styles.permissionDenied}>
-                El acceso fue denegado permanentemente. Habilitalo desde los ajustes del dispositivo.
-              </Text>
-            )}
-          </View>
-        )}
 
-        {/* guia visual para el escaneo: solo cuando la camara esta activa */}
-        {permission?.granted && (
-          <View style={styles.scanFrame} pointerEvents="box-none">
-            {cargando ? (
-              <View style={styles.cargandoContainer}>
-                <ActivityIndicator size="large" color="#fff" />
-                <Text style={styles.cargandoTexto}>Buscando producto...</Text>
-              </View>
-            ) : productoEncontrado ? (
-              <View style={styles.resultadoContainer}>
-                <Text style={styles.resultadoEmoji}>✅</Text>
-                <Text style={styles.resultadoNombre} numberOfLines={2}>
-                  {productoEncontrado.nombre}
-                </Text>
-                {productoEncontrado.marcas ? (
-                  <Text style={styles.resultadoMarca} numberOfLines={1}>
-                    {productoEncontrado.marcas}
-                  </Text>
-                ) : null}
-                <View style={styles.resultadoBotones}>
-                  <Pressable
-                    style={styles.botonVerProducto}
-                    onPress={handleVerProducto}
-                  >
-                    <Text style={styles.botonVerProductoTexto}>Ver producto</Text>
-                  </Pressable>
-                  <Pressable
-                    style={styles.botonReintentar}
-                    onPress={resetearEscaneo}
-                  >
-                    <Text style={styles.botonReintentarTexto}>Volver a escanear</Text>
-                  </Pressable>
-                </View>
-              </View>
-            ) : errorCodigo ? (
-              <View style={styles.resultadoContainer}>
-                <FontAwesome name="exclamation-triangle" size={32} color="#e57373" />
-                <Text style={styles.resultadoErrorTexto}>{errorCodigo}</Text>
-                <View style={styles.resultadoBotones}>
-                  <Pressable
-                    style={styles.botonReintentar}
-                    onPress={resetearEscaneo}
-                  >
-                    <Text style={styles.botonReintentarTexto}>Volver a escanear</Text>
-                  </Pressable>
-                </View>
-              </View>
-            ) : (
-              <>
-                <View style={styles.scannerCorners}>
-                  <View style={[styles.corner, styles.cornerTL]} />
-                  <View style={[styles.corner, styles.cornerTR]} />
-                  <View style={[styles.corner, styles.cornerBL]} />
-                  <View style={[styles.corner, styles.cornerBR]} />
-                  <View style={{ flex: 1 }} />
-                  <View style={styles.barrasContainer}>
-                    <View style={styles.barraCodigo} />
-                    <View style={[styles.barraCodigo, { height: 18 }]} />
-                    <View style={styles.barraCodigo} />
-                    <View style={[styles.barraCodigo, { height: 24 }]} />
-                    <View style={styles.barraCodigo} />
-                    <View style={[styles.barraCodigo, { height: 14 }]} />
-                    <View style={styles.barraCodigo} />
-                  </View>
-                  <View style={{ height: 16 }} />
-                </View>
-                <Text style={styles.scanHint}>Escaneá el código de barras</Text>
-              </>
-            )}
-          </View>
-        )}
-      </Pressable>
-
-      {/* panel inferior con ingreso manual */}
-      <View style={styles.bottomPanel}>
-        <View style={styles.separadorRow}>
-          {tecladoVisible && (
-            <Pressable style={styles.cerrarTecladoButton} onPress={cerrarTeclado}>
-              <FontAwesome name="chevron-down" size={14} color="#888" />
+            <Pressable
+              style={styles.botonCamara}
+              onPress={() => setEscanerVisible(true)}
+              accessibilityLabel="Escanear código de barras"
+            >
+              <FontAwesome name="camera" size={20} color="#fff" />
             </Pressable>
+          </View>
+
+          {match && (
+            <View style={styles.filaChip}>
+              <View style={styles.chip}>
+                <Text style={styles.chipTexto}>
+                  {NOMBRE_TIPO[match.tipo]}: {match.nombre}
+                </Text>
+              </View>
+              <Pressable onPress={() => router.push(rutaDelFiltro(match))}>
+                <Text style={styles.verTodos}>Ver todos</Text>
+              </Pressable>
+            </View>
           )}
-          <Text style={styles.separador}>— o ingresá el código manualmente —</Text>
         </View>
 
-        <View style={styles.inputRow}>
-          <TextInput
-            style={styles.input}
-            placeholder="Código de barras"
-            placeholderTextColor="#888"
-            keyboardType="number-pad"
-            maxLength={13}
-            keyboardAppearance="dark"
-            value={codigoInput}
-            onChangeText={(t) => {
-              setCodigoInput(t);
-              if (errorCodigo) {
-                setErrorCodigo(null);
-                setScanned(false);
-                escaneandoRef.current = false;
-                ultimoCodigoRef.current = null;
-              }
-            }}
-            onSubmitEditing={handleBuscar}
-            returnKeyType="go"
-            onFocus={() => setTecladoVisible(true)}
-            onBlur={() => setTecladoVisible(false)}
-          />
+        {!hayTexto && (
+          <View style={styles.estadoVacio}>
+            <FontAwesome name="search" size={40} color="#ccc" />
+            <Text style={styles.estadoTitulo}>
+              Buscá por marca, categoría o etiqueta
+            </Text>
+            <Text style={styles.estadoTexto}>
+              Por ejemplo: Coca-Cola, bebidas, vegano
+            </Text>
+            <Text style={styles.estadoAyuda}>
+              También podés escanear el código de barras con el botón de la
+              cámara
+            </Text>
+          </View>
+        )}
 
-          <Pressable
-            style={[styles.buscarButton, (!codigoInput.trim() || cargando) && styles.buscarButtonDisabled]}
-            onPress={handleBuscar}
-            disabled={!codigoInput.trim() || cargando}
-          >
-            {cargando ? (
-              <ActivityIndicator size="small" color="#fff" />
-            ) : (
-              <>
-                <FontAwesome name="search" size={18} color="#fff" />
-                <Text style={styles.buscarButtonText}>Buscar</Text>
-              </>
-            )}
-          </Pressable>
-        </View>
+        {sinCoincidencia && (
+          <View style={styles.estadoVacio}>
+            <FontAwesome name="question-circle" size={40} color="#ccc" />
+            <Text style={styles.estadoTitulo}>Sin resultados</Text>
+            <Text style={styles.estadoTexto}>
+              No encontramos una marca, categoría o etiqueta para “
+              {texto.trim()}”
+            </Text>
+          </View>
+        )}
 
-        {errorCodigo && (
-          <Text style={styles.errorText}>{errorCodigo}</Text>
+        {hayTexto && (match || cargando) && (
+          <View style={styles.lista}>
+            <ListadoProductos
+              items={items}
+              cargando={cargando}
+              cargandoMas={cargandoMas}
+              error={error}
+              errorMas={errorMas}
+              cargarMas={cargarMas}
+              hayMas={hayMas}
+            />
+          </View>
         )}
       </View>
-    </KeyboardAvoidingView>
+
+      <ModalEscaner
+        visible={escanerVisible}
+        onCerrar={() => setEscanerVisible(false)}
+        onVerProducto={handleVerProducto}
+      />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  safe: {
+    flex: 1,
+    backgroundColor: "#1a1a1a",
+  },
   container: {
     flex: 1,
-    backgroundColor: "#111",
+    backgroundColor: "#f4f4f4",
   },
-
-  // --- seccion de la camara ---
-
-  cameraSection: {
-    flex: 1,
-    position: "relative",
-  },
-  scanFrame: {
-    ...StyleSheet.absoluteFillObject,
-    justifyContent: "center",
-    alignItems: "center",
-    gap: 16,
-  },
-  scannerCorners: {
-    width: 240,
-    height: 160,
-    alignItems: "center",
-    backgroundColor: "rgba(0,0,0,0.3)",
-    borderRadius: 12,
-    paddingVertical: 12,
-  },
-  barrasContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-  },
-  barraCodigo: {
-    width: 4,
-    height: 22,
-    backgroundColor: "rgba(255,255,255,0.7)",
-    borderRadius: 1,
-  },
-  corner: {
-    position: "absolute",
-    width: 28,
-    height: 28,
-    borderColor: "rgba(255,255,255,0.8)",
-  },
-  cornerTL: {
-    top: 0,
-    left: 0,
-    borderTopWidth: 3,
-    borderLeftWidth: 3,
-    borderTopLeftRadius: 6,
-  },
-  cornerTR: {
-    top: 0,
-    right: 0,
-    borderTopWidth: 3,
-    borderRightWidth: 3,
-    borderTopRightRadius: 6,
-  },
-  cornerBL: {
-    bottom: 0,
-    left: 0,
-    borderBottomWidth: 3,
-    borderLeftWidth: 3,
-    borderBottomLeftRadius: 6,
-  },
-  cornerBR: {
-    bottom: 0,
-    right: 0,
-    borderBottomWidth: 3,
-    borderRightWidth: 3,
-    borderBottomRightRadius: 6,
-  },
-  scanHint: {
-    fontSize: 15,
-    color: "rgba(255,255,255,0.7)",
-    fontWeight: "500",
-  },
-
-  // --- carga en el overlay de la camara ---
-
-  cargandoContainer: {
-    alignItems: "center",
+  encabezado: {
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 12,
     gap: 12,
+    backgroundColor: "#f4f4f4",
   },
-  cargandoTexto: {
-    fontSize: 15,
-    color: "#fff",
+  titulo: {
+    fontSize: 28,
+    fontWeight: "800",
+    color: "#222",
   },
-
-  // --- permisos de camara ---
-
-  permissionContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    gap: 16,
-    padding: 32,
-  },
-  permissionText: {
-    fontSize: 15,
-    color: "#999",
-    textAlign: "center",
-    lineHeight: 22,
-  },
-  permissionDenied: {
-    fontSize: 13,
-    color: "#888",
-    textAlign: "center",
-    lineHeight: 18,
-  },
-  permissionButton: {
-    backgroundColor: "#2a7f9e",
-    paddingVertical: 14,
-    paddingHorizontal: 24,
-    borderRadius: 12,
-  },
-  permissionButtonText: {
-    fontSize: 15,
-    fontWeight: "600",
-    color: "#fff",
-  },
-
-  // --- panel inferior ---
-
-  bottomPanel: {
-    backgroundColor: "#1a1a1a",
-    paddingHorizontal: 20,
-    paddingVertical: 20,
-    paddingBottom: 32,
-    gap: 12,
-    borderTopWidth: 1,
-    borderTopColor: "#333",
-  },
-  separadorRow: {
+  filaInput: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    position: "relative",
-    minHeight: 28,
-  },
-  separador: {
-    fontSize: 13,
-    color: "#888",
-    textAlign: "center",
-  },
-  inputRow: {
-    flexDirection: "row",
     gap: 10,
-    alignItems: "center",
+    backgroundColor: "#fff",
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#ddd",
+    paddingHorizontal: 14,
+    paddingVertical: 4,
   },
   input: {
     flex: 1,
-    backgroundColor: "#2a2a2a",
-    color: "#fff",
-    fontSize: 18,
-    fontWeight: "600",
-    textAlign: "center",
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "#444",
+    fontSize: 16,
+    color: "#222",
+    paddingVertical: 10,
   },
-  cerrarTecladoButton: {
-    position: "absolute",
-    left: 0,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: "#2a2a2a",
+  botonCamara: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    backgroundColor: "#2a7f9e",
     justifyContent: "center",
     alignItems: "center",
-    borderWidth: 1,
-    borderColor: "#3a3a3a",
   },
-  buscarButton: {
+  filaChip: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 12,
+  },
+  chip: {
     backgroundColor: "#2a7f9e",
-    paddingVertical: 12,
-    paddingHorizontal: 18,
-    borderRadius: 10,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 999,
   },
-  buscarButtonDisabled: {
-    opacity: 0.4,
-  },
-  buscarButtonText: {
-    fontSize: 15,
-    fontWeight: "600",
+  chipTexto: {
+    fontSize: 13,
+    fontWeight: "700",
     color: "#fff",
   },
-  errorText: {
-    fontSize: 13,
-    color: "#e57373",
-    textAlign: "center",
+  verTodos: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#2a7f9e",
   },
-
-  // --- resultado de escaneo ---
-
-  resultadoContainer: {
+  lista: {
+    flex: 1,
+    paddingHorizontal: 16,
+  },
+  estadoVacio: {
+    flex: 1,
+    justifyContent: "center",
     alignItems: "center",
-    gap: 8,
-    backgroundColor: "rgba(0,0,0,0.7)",
-    padding: 20,
-    borderRadius: 16,
-    marginHorizontal: 24,
+    gap: 10,
+    paddingHorizontal: 32,
+    paddingBottom: 60,
   },
-  resultadoEmoji: {
-    fontSize: 32,
-  },
-  resultadoNombre: {
+  estadoTitulo: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#fff",
+    color: "#444",
     textAlign: "center",
   },
-  resultadoMarca: {
-    fontSize: 14,
-    color: "#ccc",
+  estadoTexto: {
+    fontSize: 15,
+    color: "#777",
     textAlign: "center",
   },
-  resultadoErrorTexto: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: "#e57373",
+  estadoAyuda: {
+    fontSize: 13,
+    color: "#999",
     textAlign: "center",
-  },
-  resultadoBotones: {
-    flexDirection: "row",
-    gap: 12,
     marginTop: 8,
-    width: "100%",
-  },
-  botonVerProducto: {
-    flex: 1,
-    backgroundColor: "#2a7f9e",
-    paddingVertical: 12,
-    borderRadius: 10,
-    alignItems: "center",
-  },
-  botonVerProductoTexto: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: "#fff",
-  },
-  botonReintentar: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "#2a7f9e",
-    alignItems: "center",
-  },
-  botonReintentarTexto: {
-    fontSize: 15,
-    fontWeight: "600",
-    color: "#2a7f9e",
   },
 });
