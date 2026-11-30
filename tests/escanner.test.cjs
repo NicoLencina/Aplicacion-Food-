@@ -66,6 +66,7 @@ function preparar(permisoInicial) {
         useCameraPermissions: () => [permisoInicial, () => {}],
       },
       "@expo/vector-icons/FontAwesome": "Icono",
+      "lottie-react-native": "Animacion",
       "@/services/openFoodFacts": {
         fetchProductoPorCodigo(codigo) {
           return new Promise((resolver) => {
@@ -93,6 +94,7 @@ function preparar(permisoInicial) {
       exports: modulo.exports, Error, TypeError, clearTimeout,
       setTimeout: (fn) => { void fn; return 0; },
       require(nombre) {
+        if (nombre.endsWith(".json")) return {};
         assert.ok(Object.hasOwn(dependencias, nombre), `Importación inesperada: ${nombre}`);
         return dependencias[nombre];
       },

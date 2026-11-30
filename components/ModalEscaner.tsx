@@ -1,4 +1,5 @@
 import FontAwesome from "@expo/vector-icons/FontAwesome";
+import LottieView from "lottie-react-native";
 import type { BarcodeScanningResult, BarcodeType } from "expo-camera";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { useEffect, useRef, useState } from "react";
@@ -245,7 +246,12 @@ export default function ModalEscaner({
             <View style={styles.overlay}>
               {cargando && (
                 <View style={styles.panelResultado}>
-                  <ActivityIndicator size="large" color="#fff" />
+                  <LottieView
+                    source={require("../../assets/animations/hamburguesa.json")}
+                    autoPlay
+                    loop
+                    style={styles.animacionCargando}
+                  />
                   <Text style={styles.resultadoTexto}>Buscando producto...</Text>
                 </View>
               )}
@@ -345,6 +351,10 @@ export default function ModalEscaner({
 }
 
 const styles = StyleSheet.create({
+  animacionCargando: {
+    width: 140,
+    height: 140,
+  },
   safe: {
     flex: 1,
     backgroundColor: "#111",
