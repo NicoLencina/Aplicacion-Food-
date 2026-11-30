@@ -33,8 +33,8 @@ const TIPOS_BARCODE: BarcodeType[] = [
 
 // Evita volver a procesar el mismo código al reactivar el escáner.
 const DELAY_REESCANEO_MS = 1500;
-// La animación necesita verse al menos una vez completa.
-const ESPERA_MINIMA_CARGA_MS = 1200;
+// La animación necesita verse al menos una vez completa (su ciclo dura 1,44 s).
+const ESPERA_MINIMA_CARGA_MS = 1600;
 
 type Props = {
   visible: boolean;
