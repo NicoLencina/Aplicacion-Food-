@@ -4,7 +4,7 @@ Esta guía deja la aplicación funcionando en un teléfono con **tu propio** pro
 
 ## 1. Qué necesitás
 
-- **Node.js** y npm instalados (se probó con Node 24; cualquier versión 20 o superior debería servir).
+- **Node.js 24.12.0 o superior** y npm. Se probó con Node.js 24.18.0.
 - Un **teléfono** con **Expo Go** para **SDK 54**. En Android, el Expo Go de la tienda puede no ser SDK 54: bajá la versión que corresponde desde `https://expo.dev/go`. En iPhone, el Expo Go de la App Store solo mantiene el SDK más nuevo, así que si no abre el proyecto hay que usar el build de SDK 54.
 - Una cuenta de Google para crear el proyecto de Firebase.
 - El teléfono y la computadora en la **misma red Wi-Fi**.
@@ -66,9 +66,10 @@ Escaneá el código con Expo Go (Android) o con la cámara (iPhone). Si el telé
 2. Registrate con un correo y una contraseña de al menos seis caracteres.
 3. Marcá dos productos con el corazón y entrá a Favoritos: tienen que aparecer.
 4. Cerrá la aplicación y volvé a abrirla: la sesión y los favoritos siguen ahí.
-5. Instalá la aplicación en un segundo teléfono e ingresá con la misma cuenta: los favoritos aparecen solos.
-6. Con la lista de Favoritos abierta en el primer teléfono, quitá un favorito desde el segundo: la lista se actualiza sin tocar nada.
-7. Cerrá sesión y creá otra cuenta: no tiene que ver nada de la anterior.
+5. Abrí la aplicación en un segundo dispositivo e ingresá con la misma cuenta: vas a ver los favoritos que ya guardaste.
+6. Dejá abierta la lista de Favoritos en el primer dispositivo. Agregá un producto desde el segundo y después quitalo. Comprobá que aparece y desaparece sin recargar la lista.
+7. Dejá abierta la ficha de ese producto en el primer dispositivo y repetí la prueba desde el segundo. El corazón tiene que marcarse y desmarcarse sin salir de la ficha.
+8. Cerrá sesión y entrá con una cuenta nueva: no tiene que ver los favoritos de la anterior.
 
 ## 8. Problemas frecuentes
 

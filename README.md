@@ -46,10 +46,8 @@ npm run lint
 npm test
 ```
 
-Estas comprobaciones revisan tipos, problemas de código y la unión de páginas de productos sin duplicados. `npm test` corre la suite con `node --test`, que hoy tiene 40 casos: códigos de barras, filtros, paginación, reintentos contra la API, escáner, búsqueda de Inicio y el acceso con los favoritos de cada cuenta. Las pruebas usan Node.js y el compilador TypeScript del proyecto, sin dependencias adicionales, y simulan Firebase: no hay red, ni proyecto real, ni teléfono. Se ejecutaron con Node.js 24.18.0. No reemplazan las pruebas en el teléfono.
+`npm test` usa `node --test` para probar el escáner, la búsqueda, los filtros, la paginación, los reintentos contra la API, el acceso y los favoritos. Las pruebas simulan Firebase: no necesitan red ni un proyecto real. Se ejecutaron con Node.js 24.18.0 y no reemplazan la comprobación en el teléfono.
 
-## Pendientes del final
+## Comprobación en dos dispositivos
 
-- Publicar los cambios en el repositorio remoto.
-- Agregar las capturas al documento impreso, junto a la descripción y a las tecnologías elegidas.
-- Pruebas de navegación entre pantallas.
+La [comprobación rápida de la guía](PUESTA%20EN%20MARCHA.md#7-comprobación-rápida) muestra cómo probar el acceso, la lista y el corazón de la ficha con la misma cuenta en dos dispositivos.
