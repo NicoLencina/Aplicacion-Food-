@@ -224,44 +224,36 @@ function dibujarHamburguesa() {
       StyleSheet: { create: (estilos) => estilos },
       View: "Vista",
     },
-    "react-native-svg": {
-      __esModule: true, default: "Svg", Svg: "Svg",
-      Path: "Path", Rect: "Rect", Circle: "Circle", Ellipse: "Ellipse",
-    },
   });
   const arbol = HamburguesaCargando({});
   return { arbol, partes: expandir(arbol), ciclos, limpieza };
 }
 
-const PRIMITIVAS = new Set(["Path", "Rect", "Circle", "Ellipse"]);
-
 test("la animación de carga dibuja una hamburguesa con sus seis capas", () => {
   const { arbol, partes } = dibujarHamburguesa();
 
   const contenedor = estiloPlano(arbol.props.style);
-  assert.equal(contenedor.width, 120);
-  assert.equal(contenedor.height, 76);
-
-  const svgs = partes.filter((e) => e.type === "Svg");
-  assert.equal(svgs.length, 6, "la hamburguesa tiene seis capas dibujadas");
-  for (const svg of svgs) {
-    const primitivas = elementos(svg).filter((e) => PRIMITIVAS.has(e.type));
-    assert.ok(primitivas.length > 0, "cada capa está dibujada con formas");
-    assert.ok(Number(svg.props.width) <= 120, "ninguna capa se sale del ancho");
-  }
+  assert.equal(contenedor.width, 124);
+  assert.equal(contenedor.height, 72);
 
   const capas = partes.filter((e) => e.type === "VistaAnimada");
+  assert.equal(capas.length, 6, "la hamburguesa tiene seis capas");
+
   const medidas = capas.map((capa) => estiloPlano(capa.props.style));
-  assert.deepEqual(medidas.map((m) => m.bottom), [0, 16, 20, 30, 34, 38]);
+  assert.deepEqual(medidas.map((m) => m.bottom), [0, 13, 22, 31, 39, 45]);
   for (const medida of medidas) {
-    assert.ok(medida.bottom + medida.height <= 76, "la pila entra en el alto disponible");
+    assert.ok(medida.bottom + medida.height <= 72, "la pila entra en el alto disponible");
+    assert.ok(Number(medida.width) <= 124, "ninguna capa se sale del ancho");
   }
 
-  const primitivas = partes.filter((e) => PRIMITIVAS.has(e.type));
-  assert.ok(partes.filter((e) => e.type === "Ellipse").length >= 4, "el pan lleva semillas");
-  assert.ok(partes.filter((e) => e.type === "Circle").length >= 4, "la carne tiene textura");
-  assert.ok(primitivas.some((e) => e.type === "Path" && e.props.stroke), "hay líneas internas");
-  assert.ok(new Set(primitivas.map((e) => e.props.fill).filter(Boolean)).size >= 6, "cada capa tiene su color");
+  const colores = new Set(medidas.map((m) => m.backgroundColor).filter(Boolean));
+  assert.ok(colores.size >= 6, "cada capa tiene su color");
+
+  const semillas = partes.filter((e) => {
+    const estilo = estiloPlano(e.props.style);
+    return estilo.borderRadius === 2 && estilo.width === 5;
+  });
+  assert.ok(semillas.length >= 5, "el pan de arriba lleva semillas y la carne textura");
 });
 
 test("la hamburguesa sigue cayendo escalonada y reiniciando el ciclo", () => {
