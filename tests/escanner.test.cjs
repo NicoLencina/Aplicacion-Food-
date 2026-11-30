@@ -56,6 +56,8 @@ function preparar(permisoInicial) {
       },
       "react-native": {
         Modal: "Modal", TextInput: "TextInput", Pressable: "Boton", Text: "Texto",
+        KeyboardAvoidingView: "ContenedorTeclado",
+        Platform: { OS: "android" },
         View: "Vista", ActivityIndicator: "Indicador", Image: "Imagen",
         Linking: { openSettings() {} },
         StyleSheet: { create: (estilos) => estilos },
@@ -92,7 +94,7 @@ function preparar(permisoInicial) {
     const modulo = { exports: {} };
     runInNewContext(outputText, {
       exports: modulo.exports, Error, TypeError, clearTimeout,
-      setTimeout: (fn) => { void fn; return 0; },
+      setTimeout: (fn) => { Promise.resolve().then(fn); return 0; },
       require(nombre) {
         if (nombre.endsWith(".json")) return {};
         assert.ok(Object.hasOwn(dependencias, nombre), `Importación inesperada: ${nombre}`);

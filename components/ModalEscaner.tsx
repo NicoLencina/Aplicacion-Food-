@@ -5,8 +5,10 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Linking,
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -31,6 +33,8 @@ const TIPOS_BARCODE: BarcodeType[] = [
 
 // Evita volver a procesar el mismo código al reactivar el escáner.
 const DELAY_REESCANEO_MS = 1500;
+// La animación necesita verse al menos una vez completa.
+const ESPERA_MINIMA_CARGA_MS = 1200;
 
 type Props = {
   visible: boolean;
@@ -77,6 +81,7 @@ export default function ModalEscaner({
     setError(null);
     setProducto(null);
     setCodigoManual("");
+    const inicioCarga = Date.now();
 
     try {
       const res = await fetchProductoPorCodigo(codigo);
@@ -96,6 +101,8 @@ export default function ModalEscaner({
     } catch (e) {
       setError(mensajeErrorAmigable(e));
     } finally {
+      const restante = ESPERA_MINIMA_CARGA_MS - (Date.now() - inicioCarga);
+      if (restante > 0) await new Promise((listo) => setTimeout(listo, restante));
       setCargando(false);
       procesandoRef.current = false;
     }
@@ -206,6 +213,10 @@ export default function ModalEscaner({
       onRequestClose={onCerrar}
     >
       <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
+        <KeyboardAvoidingView
+          style={styles.contenido}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
         <View style={styles.barraSuperior}>
           <Text style={styles.titulo}>Escanear código</Text>
           <Pressable
@@ -345,12 +356,16 @@ export default function ModalEscaner({
             </Pressable>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </SafeAreaView>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
+  contenido: {
+    flex: 1,
+  },
   animacionCargando: {
     width: 140,
     height: 140,
