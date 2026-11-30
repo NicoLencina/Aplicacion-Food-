@@ -68,7 +68,6 @@ function preparar(permisoInicial) {
         useCameraPermissions: () => [permisoInicial, () => {}],
       },
       "@expo/vector-icons/FontAwesome": "Icono",
-      "lottie-react-native": "Animacion",
       "@/services/openFoodFacts": {
         fetchProductoPorCodigo(codigo) {
           return new Promise((resolver) => {
@@ -89,6 +88,7 @@ function preparar(permisoInicial) {
           : { valido: false, codigo: texto, error: "Código vacío" },
       },
       "@/utils/errores": { mensajeErrorAmigable: (e) => String(e) },
+      "@/components/HamburguesaCargando": "HamburguesaCargando",
     };
 
     const modulo = { exports: {} };
