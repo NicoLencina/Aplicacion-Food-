@@ -240,7 +240,7 @@ test("la animación de carga dibuja una hamburguesa con sus seis capas", () => {
 
   const contenedor = estiloPlano(arbol.props.style);
   assert.equal(contenedor.width, 120);
-  assert.equal(contenedor.height, 110);
+  assert.equal(contenedor.height, 76);
 
   const svgs = partes.filter((e) => e.type === "Svg");
   assert.equal(svgs.length, 6, "la hamburguesa tiene seis capas dibujadas");
@@ -252,9 +252,9 @@ test("la animación de carga dibuja una hamburguesa con sus seis capas", () => {
 
   const capas = partes.filter((e) => e.type === "VistaAnimada");
   const medidas = capas.map((capa) => estiloPlano(capa.props.style));
-  assert.deepEqual(medidas.map((m) => m.bottom), [0, 24, 36, 54, 66, 78]);
+  assert.deepEqual(medidas.map((m) => m.bottom), [0, 16, 20, 30, 34, 38]);
   for (const medida of medidas) {
-    assert.ok(medida.bottom + medida.height <= 110, "la pila entra en el alto disponible");
+    assert.ok(medida.bottom + medida.height <= 76, "la pila entra en el alto disponible");
   }
 
   const primitivas = partes.filter((e) => PRIMITIVAS.has(e.type));

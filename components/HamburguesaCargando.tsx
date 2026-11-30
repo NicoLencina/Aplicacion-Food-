@@ -90,11 +90,11 @@ function PanDeArriba() {
 // Se dibujan en el orden en que caen: primero la base y al final la tapa.
 const CAPAS = [
   { clave: "pan-abajo", alto: 26, abajo: 0, Dibujo: PanDeAbajo },
-  { clave: "carne", alto: 14, abajo: 24, Dibujo: Carne },
-  { clave: "queso", alto: 20, abajo: 36, Dibujo: Queso },
-  { clave: "lechuga", alto: 14, abajo: 54, Dibujo: Lechuga },
-  { clave: "tomate", alto: 14, abajo: 66, Dibujo: Tomate },
-  { clave: "pan-arriba", alto: 30, abajo: 78, Dibujo: PanDeArriba },
+  { clave: "carne", alto: 14, abajo: 16, Dibujo: Carne },
+  { clave: "queso", alto: 20, abajo: 20, Dibujo: Queso },
+  { clave: "lechuga", alto: 14, abajo: 30, Dibujo: Lechuga },
+  { clave: "tomate", alto: 14, abajo: 34, Dibujo: Tomate },
+  { clave: "pan-arriba", alto: 30, abajo: 38, Dibujo: PanDeArriba },
 ] as const;
 
 export default function HamburguesaCargando() {
@@ -162,7 +162,7 @@ export default function HamburguesaCargando() {
 const styles = StyleSheet.create({
   contenedor: {
     width: 120,
-    height: 110,
+    height: 76,
     alignItems: "center",
   },
   capa: {
