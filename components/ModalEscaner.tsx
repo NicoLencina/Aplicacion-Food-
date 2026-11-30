@@ -247,7 +247,7 @@ export default function ModalEscaner({
               {cargando && (
                 <View style={styles.panelResultado}>
                   <LottieView
-                    source={require("../../assets/animations/hamburguesa.json")}
+                    source={require("../assets/animations/hamburguesa.json")}
                     autoPlay
                     loop
                     style={styles.animacionCargando}
