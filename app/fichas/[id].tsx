@@ -18,7 +18,7 @@ import { rutaDeAcceso } from "@/app/acceso";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type FichaParams = {
@@ -44,7 +44,7 @@ export default function PantallaFicha() {
   const { id } = useLocalSearchParams<FichaParams>();
   const navegacion = useRouter();
   const { usuario } = useSesion();
-  const { esFavorito, alternar } = useFavoritos(usuario ? usuario.uid : null);
+  const { esFavorito, alternar, error: errorFavoritos } = useFavoritos(usuario ? usuario.uid : null);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -53,6 +53,18 @@ export default function PantallaFicha() {
 
   // El corazón sale de la lista de la cuenta: cuando cambia allá, cambia acá.
   const favActivo = id ? esFavorito(id) : false;
+
+  // Si el servicio rechaza el cambio, el corazón no se mueve solo: hay que avisar.
+  const [avisoDado, setAvisoDado] = useState(false);
+  useEffect(() => {
+    if (!errorFavoritos) {
+      setAvisoDado(false);
+      return;
+    }
+    if (avisoDado) return;
+    setAvisoDado(true);
+    Alert.alert("No se pudo guardar el favorito", errorFavoritos);
+  }, [errorFavoritos, avisoDado]);
 
   useEffect(() => {
     if (!id) return;
