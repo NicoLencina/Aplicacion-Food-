@@ -294,6 +294,7 @@ function prepararApp() {
     "react/jsx-runtime": jsx,
     "@/components/ListadoVacio": "ListadoVacio",
     "@/components/TarjetaProducto": { __esModule: true, default: "TarjetaProducto" },
+    "@/components/HamburguesaCargando": "HamburguesaCargando",
     "react-native": reactNative,
   }).default;
 

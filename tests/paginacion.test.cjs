@@ -70,6 +70,7 @@ function preparar(contexto, modo) {
     "@/utils/errores": cargar("utils/errores.ts"),
     "@/services/openFoodFacts": servicio,
     "@/components/TarjetaProducto": tarjeta,
+    "@/components/HamburguesaCargando": "HamburguesaCargando",
     react: {
       useState(inicial) {
         const indice = posicion++;
@@ -106,6 +107,7 @@ function preparar(contexto, modo) {
     "react/jsx-runtime": require("react/jsx-runtime"),
     "@/components/ListadoVacio": "ListadoVacio",
     "@/components/TarjetaProducto": tarjeta,
+    "@/components/HamburguesaCargando": "HamburguesaCargando",
     "react-native": {
       ActivityIndicator: "Indicador", FlatList: "Lista", Pressable: "Boton", Text: "Texto", View: "Vista",
       StyleSheet: { create: (estilos) => estilos },

@@ -1,3 +1,4 @@
+import HamburguesaCargando from "@/components/HamburguesaCargando";
 import ListadoVacio from "@/components/ListadoVacio";
 import TarjetaProducto from "@/components/TarjetaProducto";
 import type { ProductoParaTarjeta } from "@/components/TarjetaProducto";
@@ -25,7 +26,7 @@ export default function ListadoProductos({
   if (cargando) {
     return (
       <View style={styles.centrado}>
-        <ActivityIndicator size="large" color="#2a7f9e" />
+        <HamburguesaCargando />
         <Text style={styles.textoCentrado}>cargando productos...</Text>
       </View>
     );
