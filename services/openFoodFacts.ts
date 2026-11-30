@@ -53,7 +53,8 @@ export type BusquedaParams = {
 
 // Cada intento tiene su propio tiempo máximo para no dejar la consulta pendiente.
 async function pedirFetch(url: string): Promise<Record<string, unknown>> {
-  const MAX_INTENTOS = 4;
+  // Un intento inicial y cuatro reintentos antes de darlo por caído.
+  const MAX_INTENTOS = 5;
   const TIMEOUT_POR_INTENTO = 8000;
   let ultimoError: unknown;
 
