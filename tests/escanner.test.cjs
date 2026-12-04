@@ -217,6 +217,7 @@ function dibujarHamburguesa() {
     react: {
       useEffect(ejecutar) { limpieza = ejecutar(); },
       useRef: (inicial) => ({ current: inicial }),
+      useState: (inicial) => [typeof inicial === "function" ? inicial() : inicial],
     },
     "react-native": {
       Animated: { ...Animated, View: "VistaAnimada" },

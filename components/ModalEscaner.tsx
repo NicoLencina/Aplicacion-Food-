@@ -2,7 +2,7 @@ import FontAwesome from "@expo/vector-icons/FontAwesome";
 import HamburguesaCargando from "@/components/HamburguesaCargando";
 import type { BarcodeScanningResult, BarcodeType } from "expo-camera";
 import { CameraView, useCameraPermissions } from "expo-camera";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -58,19 +58,6 @@ export default function ModalEscaner({
 
   const procesandoRef = useRef(false);
   const ultimoCodigoRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (!visible) return;
-
-    setEscaneado(false);
-    setProducto(null);
-    setError(null);
-    setCargando(false);
-    setCodigoManual("");
-    setIngresoManual(false);
-    procesandoRef.current = false;
-    ultimoCodigoRef.current = null;
-  }, [visible]);
 
   async function buscarCodigo(codigo: string) {
     if (procesandoRef.current) return;
@@ -425,7 +412,7 @@ const styles = StyleSheet.create({
 
   // --- guia de escaneo ---
   guia: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     justifyContent: "center",
     alignItems: "center",
     gap: 16,
@@ -491,7 +478,7 @@ const styles = StyleSheet.create({
 
   // --- resultado del escaneo ---
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     justifyContent: "center",
     alignItems: "center",
     backgroundColor: "rgba(0,0,0,0.55)",

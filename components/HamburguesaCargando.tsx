@@ -1,6 +1,6 @@
 // Hamburguesa que se arma sola mientras se espera una respuesta.
 // Está hecha con capas de View para que funcione en cualquier Expo Go.
-import { useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
 import { Animated, Easing, StyleSheet, View } from "react-native";
 
 const CAIDA_MS = 240;
@@ -54,7 +54,7 @@ const CAPAS = [
 ] as const;
 
 export default function HamburguesaCargando() {
-  const avances = useRef(CAPAS.map(() => new Animated.Value(0))).current;
+  const [avances] = useState(() => CAPAS.map(() => new Animated.Value(0)));
 
   useEffect(() => {
     const bajadas = avances.map((avance, indice) =>

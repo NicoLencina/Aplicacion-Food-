@@ -17,7 +17,7 @@ import { useSesion } from "@/hooks/useSesion";
 import { rutaDeAcceso } from "@/app/acceso";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -46,51 +46,66 @@ export default function PantallaFicha() {
   const { usuario } = useSesion();
   const { esFavorito, alternar, error: errorFavoritos } = useFavoritos(usuario ? usuario.uid : null);
 
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [producto, setProducto] = useState<ProductoAPIDetalle | null>(null);
+  const [estadoProducto, setEstadoProducto] = useState<{
+    id: string | null;
+    cargando: boolean;
+    error: string | null;
+    producto: ProductoAPIDetalle | null;
+  }>({ id: null, cargando: true, error: null, producto: null });
+  const cargando = estadoProducto.id !== id || estadoProducto.cargando;
+  const error = estadoProducto.id === id ? estadoProducto.error : null;
+  const producto = estadoProducto.id === id ? estadoProducto.producto : null;
   const insets = useSafeAreaInsets();
 
   // El corazón sale de la lista de la cuenta: cuando cambia allá, cambia acá.
   const favActivo = id ? esFavorito(id) : false;
 
   // Si el servicio rechaza el cambio, el corazón no se mueve solo: hay que avisar.
-  const [avisoDado, setAvisoDado] = useState(false);
+  const avisoDadoRef = useRef(false);
   useEffect(() => {
     if (!errorFavoritos) {
-      setAvisoDado(false);
+      avisoDadoRef.current = false;
       return;
     }
-    if (avisoDado) return;
-    setAvisoDado(true);
+    if (avisoDadoRef.current) return;
+    avisoDadoRef.current = true;
     Alert.alert("No se pudo guardar el favorito", errorFavoritos);
-  }, [errorFavoritos, avisoDado]);
+  }, [errorFavoritos]);
 
   useEffect(() => {
     if (!id) return;
 
     let activo = true;
 
-    setLoading(true);
-    setError(null);
-    setProducto(null);
-
     fetchProductoPorCodigo(id)
       .then((res) => {
         if (!activo) return;
 
         if (!res.encontrado || !res.producto) {
-          setError("producto no encontrado");
+          setEstadoProducto({
+            id,
+            cargando: false,
+            error: "producto no encontrado",
+            producto: null,
+          });
         } else {
-          setProducto(res.producto);
+          setEstadoProducto({
+            id,
+            cargando: false,
+            error: null,
+            producto: res.producto,
+          });
         }
       })
       .catch((e: Error) => {
         if (!activo) return;
-        setError(mensajeErrorAmigable(e));
-      })
-      .finally(() => {
-        if (activo) setLoading(false);
+
+        setEstadoProducto({
+          id,
+          cargando: false,
+          error: mensajeErrorAmigable(e),
+          producto: null,
+        });
       });
 
     return () => {
@@ -116,7 +131,7 @@ export default function PantallaFicha() {
     alternar(fav);
   }
 
-  if (loading) {
+  if (cargando) {
     return (
       <View style={[styles.outer, { paddingBottom: insets.bottom + 20 }]}>
         <View style={styles.container}>

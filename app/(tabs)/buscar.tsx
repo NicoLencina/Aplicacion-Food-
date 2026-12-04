@@ -1,7 +1,7 @@
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Pressable,
   StyleSheet,
@@ -27,22 +27,23 @@ const NOMBRE_TIPO: Record<TipoFiltro, string> = {
 export default function PantallaBusqueda() {
   const [texto, setTexto] = useState("");
   const [escanerVisible, setEscanerVisible] = useState(false);
-  const [codigoPendiente, setCodigoPendiente] = useState<string | null>(null);
+  const codigoPendienteRef = useRef<string | null>(null);
 
   const { items, match, cargando, cargandoMas, error, errorMas, cargarMas, hayMas } =
     useBusquedaProductos(texto);
 
   // La ficha debe abrirse sin el modal del escáner encima.
   useEffect(() => {
-    if (escanerVisible || !codigoPendiente) return;
+    if (escanerVisible || !codigoPendienteRef.current) return;
 
-    router.push(armarRuta(RUTAS.FICHA, { id: codigoPendiente }));
-    setCodigoPendiente(null);
-  }, [escanerVisible, codigoPendiente]);
+    const codigo = codigoPendienteRef.current;
+    codigoPendienteRef.current = null;
+    router.push(armarRuta(RUTAS.FICHA, { id: codigo }));
+  }, [escanerVisible]);
 
   function handleVerProducto(codigo: string) {
+    codigoPendienteRef.current = codigo;
     setEscanerVisible(false);
-    setCodigoPendiente(codigo);
   }
 
   const hayTexto = texto.trim().length > 0;
@@ -144,11 +145,13 @@ export default function PantallaBusqueda() {
         )}
       </View>
 
-      <ModalEscaner
-        visible={escanerVisible}
-        onCerrar={() => setEscanerVisible(false)}
-        onVerProducto={handleVerProducto}
-      />
+      {escanerVisible && (
+        <ModalEscaner
+          visible
+          onCerrar={() => setEscanerVisible(false)}
+          onVerProducto={handleVerProducto}
+        />
+      )}
     </SafeAreaView>
   );
 }

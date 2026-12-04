@@ -61,6 +61,12 @@ export default function IndexScreen() {
     // El efecto anterior puede seguir pendiente cuando cambia el texto.
     textoIngresado.current = texto;
     setBusqueda(texto);
+
+    if (!texto.trim()) {
+      setResultadosBusqueda([]);
+      setBuscando(false);
+      setErrorBusqueda(null);
+    }
   }
 
   async function handleLimpiarHistorial() {
@@ -85,12 +91,7 @@ export default function IndexScreen() {
   // debounce para buscar productos en la api mientras el usuario escribe
   useEffect(() => {
     const texto = busqueda.trim();
-    if (!texto) {
-      setResultadosBusqueda([]);
-      setBuscando(false);
-      setErrorBusqueda(null);
-      return;
-    }
+    if (!texto) return;
 
     let activa = true;
     const sigueVigente = () => activa && textoIngresado.current === busqueda;

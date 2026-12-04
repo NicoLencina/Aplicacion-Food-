@@ -67,7 +67,7 @@ export default function ListadoProductos({
               <Text style={styles.textoBoton}>{errorMas ? "Reintentar" : "Cargar más productos"}</Text>
             </Pressable>
           </View>
-        ) : null
+        ) : undefined
       }
     />
   );
